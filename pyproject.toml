@@ -15,7 +15,7 @@ dependencies = [
     "scipy>=1.7",
     "h5py>=3.0",
     "ipywidgets>=8.0",
-    "plotly>=6.0",
+    "plotly>=5.9",                     # 5.x (NOMAD 2.0 pins plotly<6) and 6.x: FigureWidget works in Solara with both
     "anywidget>=0.9",
     "solara>=1.30",
 ]
