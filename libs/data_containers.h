@@ -274,6 +274,10 @@ public:
   int saveTotalPotential;
   int readPotential;
   int writeTdsTrajectory;                  /* write the displaced atoms of every TDS run (CFG) */
+  char fileWaveIn[512];                    /* incident wave (complex .img or .nxs, probe array size); empty: none */
+  std::vector<float> waveIn;               /* the incident wave (re, im pairs, index ix*ny+iy), normalized */
+  char scanMaskFile[512];                  /* STEM: only the pixels marked 1 in this text file; empty: all */
+  std::vector<char> scanMask;              /* [iy*scanXN+ix] */
   float_tt scanXStart,scanXStop,scanYStart,scanYStop;
   int scanXN,scanYN;
   float_tt intIntensity;

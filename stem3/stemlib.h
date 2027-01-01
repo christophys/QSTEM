@@ -33,6 +33,7 @@ QSTEM - image simulation for TEM/STEM/CBED
  *********************************************/
 // int probe(MULS *muls,double dx, double dy);
 void probe(MULS *muls, WavePtr wave, double dx, double dy);
+void incidentWave(MULS *muls, WavePtr wave, double dx, double dy);
 void probePlot(MULS *muls, WavePtr wave);
 
 void initSTEMSlices(MULS *muls, int nlayer);

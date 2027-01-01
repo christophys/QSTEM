@@ -402,11 +402,76 @@ def read_cif(file_name: str) -> Structure:
 
 
 # ---------------------------------------------------------------------------------------------- .xyz
+def _is_kirkland_xyz(lines) -> bool:
+    """Kirkland's format (autoslic, autostem, computem): title, 'a b [c]', then 'Z x y z occ wobble' lines, -1."""
+    if len(lines) < 3:
+        return False
+    first = lines[0].split()
+    try:
+        int(first[0])
+        if len(first) == 1:
+            return False                    # standard XYZ: number of atoms
+    except (ValueError, IndexError):
+        pass
+    try:
+        cell = [float(v) for v in lines[1].split()[:3]]
+        rec = lines[2].split()
+        return len(cell) >= 2 and len(rec) >= 4 and float(rec[0]).is_integer() and all(c > 0 for c in cell)
+    except ValueError:
+        return False
+
+
+def read_kirkland_xyz(file_name: str, lines=None) -> Structure:
+    """Kirkland's XYZ format (E. J. Kirkland, Advanced Computing in Electron Microscopy; autoslic, autostem):
+
+        title line
+        a b [c]                    orthogonal cell in angstrom (c: from the atoms if missing)
+        Z x y z [occ [wobble]]     cartesian coordinates in angstrom; wobble = rms thermal displacement (A)
+        ...
+        -1                         end of the list
+
+    The Debye-Waller factor is B = 8 pi^2 wobble^2 (Kirkland's wobble is given for 300 K)."""
+    if lines is None:
+        with open(file_name, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    cell = [float(v) for v in lines[1].split()[:3]]
+    Z, xyz, occ, B = [], [], [], []
+    for line in lines[2:]:
+        p = line.replace(",", " ").split()
+        if not p:
+            continue
+        z = int(float(p[0]))
+        if z < 0:
+            break
+        if len(p) < 4:
+            raise ValueError(f"{file_name}: expected 'Z x y z occ wobble', got '{line.strip()}'")
+        Z.append(z)
+        xyz.append([float(v) for v in p[1:4]])
+        occ.append(float(p[4]) if len(p) > 4 else 1.0)
+        w = float(p[5]) if len(p) > 5 else 0.0
+        B.append(8 * math.pi ** 2 * w * w)
+    if not Z:
+        raise ValueError(f"{file_name}: no atoms")
+    xyz = np.array(xyz)
+    if len(cell) < 3:
+        cell.append(max(float(xyz[:, 2].max()) + 1.0, 1.0))
+    M = np.diag(cell)
+    frac = xyz @ np.linalg.inv(M).T
+    nat = len(Z)
+    title = lines[0].strip()
+    return Structure(M, frac, np.array(Z, int), np.array(B), np.array(occ), np.zeros(nat),
+                     os.path.splitext(os.path.basename(file_name))[0], file_name,
+                     notes=[f"Kirkland XYZ format ({title})" if title else "Kirkland XYZ format"])
+
+
 def read_xyz(file_name: str) -> Structure:
     """XYZ file (cartesian coordinates in angstrom); extended XYZ 'Lattice="..."' defines the cell, otherwise the
-    bounding box plus 2 A is used."""
+    bounding box plus 2 A is used.  Files in Kirkland's format (title, cell, 'Z x y z occ wobble', -1) are
+    recognised and read with :func:`read_kirkland_xyz`."""
     with open(file_name, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
+    if _is_kirkland_xyz(lines):
+        return read_kirkland_xyz(file_name, lines)
     n = int(lines[0].split()[0])
     comment = lines[1] if len(lines) > 1 else ""
     Z, xyz = [], []

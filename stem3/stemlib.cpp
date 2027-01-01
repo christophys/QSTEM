@@ -1937,8 +1937,44 @@ void writePix(char *outFile,fftw_complex **pict,MULS *muls,int iz) {
 *********************************************/
 
 #define SMOOTH_EDGE 5 // make a smooth edge on AIS aperture over +/-SMOOTH_EDGE pixels
+/* the incident wave of 'incident wave:' (muls->waveIn, centred at (nx/2, ny/2) pixels), shifted so that its centre
+   is at (dx, dy) in A; sub-pixel shifts with a phase ramp in Fourier space */
+void incidentWave(MULS *muls, WavePtr wave, double dx, double dy)
+{
+	const int nx = muls->nx, ny = muls->ny;
+	const float *w = muls->waveIn.data();
+	for (int ix = 0; ix < nx; ix++) for (int iy = 0; iy < ny; iy++) {
+		wave->wave[ix][iy][0] = w[2*((size_t)ix*ny+iy)];
+		wave->wave[ix][iy][1] = w[2*((size_t)ix*ny+iy)+1];
+	}
+	const double sx = dx - nx/2*muls->resolutionX, sy = dy - ny/2*muls->resolutionY;
+	if (fabs(sx) < 1e-6*muls->resolutionX && fabs(sy) < 1e-6*muls->resolutionY) return;
+#if FLOAT_PRECISION == 1
+	fftwf_execute_dft(wave->fftPlanWaveForw, wave->wave[0], wave->wave[0]);
+#else
+	fftw_execute_dft(wave->fftPlanWaveForw, wave->wave[0], wave->wave[0]);
+#endif
+	const double ax = nx*muls->resolutionX, by = ny*muls->resolutionY, norm = 1.0/((double)nx*ny);
+	for (int ix = 0; ix < nx; ix++) {
+		const double kx = (ix < nx/2 ? ix : ix-nx)/ax;
+		for (int iy = 0; iy < ny; iy++) {
+			const double ky = (iy < ny/2 ? iy : iy-ny)/by;
+			const double ph = -2.0*3.14159265358979323846*(kx*sx+ky*sy), c = cos(ph)*norm, sn = sin(ph)*norm;
+			const double re = wave->wave[ix][iy][0], im = wave->wave[ix][iy][1];
+			wave->wave[ix][iy][0] = (real)(re*c-im*sn);
+			wave->wave[ix][iy][1] = (real)(re*sn+im*c);
+		}
+	}
+#if FLOAT_PRECISION == 1
+	fftwf_execute_dft(wave->fftPlanWaveInv, wave->wave[0], wave->wave[0]);
+#else
+	fftw_execute_dft(wave->fftPlanWaveInv, wave->wave[0], wave->wave[0]);
+#endif
+}
+
 void probe(MULS *muls, WavePtr wave, double dx, double dy)
 {
+	if (!muls->waveIn.empty()) { incidentWave(muls, wave, dx, dy); return; }
 	// static char *plotFile = "probePlot.dat",systStr[32];
 	int ix, iy, nx, ny, ixmid, iymid;
 	int CsDefAstOnly = 0;

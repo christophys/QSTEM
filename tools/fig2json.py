@@ -68,6 +68,27 @@ def patch_advanced_settings(tree):
          "TooltipString": "CFG file of the displaced atoms of every TDS run"},
         {"type": "uicontrol", "Tag": "checkbox_TDStrajectory", "Style": "checkbox",
          "Position": [28.0, 14.2, 3.8, 1.153846153846154], "Units": "characters"}]
+    return patch_advanced_files(tree)
+
+
+def patch_advanced_files(tree):
+    """QSTEM 3: incident wave file and STEM scan mask file in Advanced Settings."""
+    tree["Position"][3] += 6.6
+    panel = next(c for c in tree["children"] if c.get("Tag") == "uipanel1")
+    panel["Position"][3] += 6.6
+    panel["children"] += [
+        {"type": "uicontrol", "Tag": "text_IncidentWave", "Style": "text", "String": "Incident wave (.img, .nxs):",
+         "Position": [1.6, 20.9, 32.0, 1.153846153846154], "Units": "characters", "HorizontalAlignment": "left",
+         "TooltipString": "complex wave of the probe array size: replaces the probe (STEM, CBED) or the plane wave (TEM)"},
+        {"type": "uicontrol", "Tag": "edit_IncidentWave", "Style": "edit", "String": "",
+         "Position": [1.6, 19.1, 32.4, 1.6153846153846154], "Units": "characters", "HorizontalAlignment": "left"},
+        {"type": "uicontrol", "Tag": "text_ScanMask", "Style": "text", "String": "STEM scan mask (text file of 0/1):",
+         "Position": [1.6, 17.5, 32.0, 1.153846153846154], "Units": "characters", "HorizontalAlignment": "left",
+         "TooltipString": "scan_y_pixels rows of scan_x_pixels values: only pixels marked 1 are computed"},
+        {"type": "uicontrol", "Tag": "edit_ScanMask", "Style": "edit", "String": "",
+         "Position": [1.6, 15.7, 32.4, 1.6153846153846154], "Units": "characters", "HorizontalAlignment": "left"}]
+    ok = next(c for c in tree["children"] if c.get("Tag") == "pushbutton_Ok")
+    ok["Position"] = [0.087, 0.03, 0.83, 0.075]      # normalized: keep it below the taller panel
     return tree
 
 

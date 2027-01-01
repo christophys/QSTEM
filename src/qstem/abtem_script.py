@@ -318,6 +318,12 @@ def write_abtem_script(cfg: QstemConfig, st: Structure, file_name: str) -> str:
         params=json.dumps(p, indent=4).replace("null", "None").replace("true", "True").replace("false", "False"),
         cell=_fmt(st.M), frac=_fmt(st.frac), z=json.dumps([int(z) for z in st.Z]), b=_fmt(st.B, 4),
         occ=_fmt(st.occ, 4), qsc=qsc)
+    unused = [k for k, v in (("incident wave", cfg.incidentWave), ("scan mask", cfg.scanMask)) if v]
+    if unused:
+        note = (f"# Note: {' and '.join(repr(k) for k in unused)} of the QSTEM configuration "
+                f"{'are' if len(unused) > 1 else 'is'} not used by this script (stem3 only).\n")
+        head, _, rest = text.partition("\n")
+        text = head + "\n" + note + rest if head.startswith("#!") else note + text
     with open(file_name, "w", encoding="utf-8") as f:
         f.write(text)
     try:

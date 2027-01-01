@@ -358,6 +358,12 @@ class QstemApp:
     def load_model(self, file_name: str, show: bool = True, structure: Optional[Structure] = None):
         st = structure if structure is not None else read_structure(file_name)
         self.st = st
+        if file_name and file_name.lower().endswith(".xyz"):
+            # stem3 reads .cfg and .cif: the model is written as <name>_xyz.cfg next to the .xyz file
+            cfg_name = os.path.splitext(file_name)[0] + "_xyz.cfg"
+            write_cfg(st, cfg_name)
+            self.say(f"{os.path.basename(file_name)} converted to {os.path.basename(cfg_name)} for stem3")
+            file_name = cfg_name
         self.cfg.posFileName = file_name or ""
         label = os.path.basename(file_name) if file_name else (st.source or st.name)
         self.win.set("uipanel_model", "Title", f"Model: {label}")

@@ -437,6 +437,8 @@ void displayParams() {
 	printf("* Input file:           %s\n",muls.atomPosFile);
 	if (muls.savePotential)
 		printf("* Potential file name:  %s\n",muls.fileBase);
+		if (!muls.waveIn.empty()) printf("* Incident wave:        %s\n",muls.fileWaveIn);
+		if (!muls.scanMask.empty()) printf("* Scan mask:            %s\n",muls.scanMaskFile);
 	/* create the data folder ... */
 	printf("* Data folder:          ./%s/ ",muls.folder); 
 	if (DirExists(muls.folder)) {
@@ -696,6 +698,92 @@ void readSFactLUT() {
 * further setup accordingly
 *
 ***********************************************************************/
+/* file name without its folder ('/' or '\\') */
+static const char *qstemBaseName(const char *path) {
+	const char *base = path;
+	for (const char *c = path; *c; c++) if (*c == '/' || *c == '\\') base = c+1;
+	return base;
+}
+
+/* value of a key that names a file: as given, or in quotation marks; "" if the key is missing */
+static bool readFileParam(const char *key, char *out, size_t size) {
+	char b[BUF_LEN];
+	out[0] = '\0';
+	if (!readparam(const_cast<char *>(key), b, 1)) return false;
+	char *p = b;
+	while (*p == ' ' || *p == '\t') p++;
+	if (*p == '"') {
+		p++;
+		char *e = strchr(p, '"');
+		if (e) *e = '\0';
+	}
+	else {
+		char *e = p;
+		while (*e && *e != ' ' && *e != '\t' && *e != '\r' && *e != '\n' && *e != '%') e++;
+		*e = '\0';
+	}
+	snprintf(out, size, "%s", p);
+	return out[0] != '\0';
+}
+
+/* 'incident wave: file' (alias 'wavename:', QSTEM 2014): a complex wave (.img or .nxs) of the size of the probe
+   array replaces the probe of STEM and CBED (shifted to each probe position) and the plane wave of TEM.
+   'scan mask: file' (alias 'maskname:', QSTEM 2017): STEM computes only the pixels marked 1; the text file has
+   scan_y_pixels rows with scan_x_pixels values 0 or 1 (separated by spaces, or without separator). */
+static void readIncidentWaveAndMask() {
+	muls.waveIn.clear();
+	if (readFileParam("incident wave:", muls.fileWaveIn, sizeof(muls.fileWaveIn)) ||
+	    readFileParam("wavename:", muls.fileWaveIn, sizeof(muls.fileWaveIn))) {
+		int nx = 0, ny = 0;
+		double dx = 0, dy = 0;
+		std::string err;
+		std::vector<float> w;
+		if (!CImageIO::ReadComplexFile(muls.fileWaveIn, nx, ny, dx, dy, w, err)) {
+			printf("incident wave %s: %s\n", muls.fileWaveIn, err.c_str());
+			exit(1);
+		}
+		if (nx != muls.nx || ny != muls.ny) {
+			printf("incident wave %s: %d x %d pixels, but the probe array has %d x %d\n",
+				muls.fileWaveIn, nx, ny, muls.nx, muls.ny);
+			exit(1);
+		}
+		if (muls.resolutionX > 0 && dx > 0 &&
+		    (fabs(dx/muls.resolutionX-1) > 0.01 || fabs(dy/muls.resolutionY-1) > 0.01))
+			printf("Warning: incident wave %s has pixels of %g x %g A, the simulation %g x %g A\n",
+				muls.fileWaveIn, dx, dy, muls.resolutionX, muls.resolutionY);
+		double sum = 0;
+		for (size_t i = 0; i < w.size(); i++) sum += (double)w[i]*w[i];
+		if (!(sum > 0)) { printf("incident wave %s is zero\n", muls.fileWaveIn); exit(1); }
+		const float scale = (float)sqrt((double)nx*ny/sum);   /* sum |psi|^2 = nx*ny, as for the probe */
+		for (size_t i = 0; i < w.size(); i++) w[i] *= scale;
+		muls.waveIn.swap(w);
+	}
+	muls.scanMask.clear();
+	if (muls.mode == STEM && (readFileParam("scan mask:", muls.scanMaskFile, sizeof(muls.scanMaskFile)) ||
+	                          readFileParam("maskname:", muls.scanMaskFile, sizeof(muls.scanMaskFile)))) {
+		FILE *fp = fopen(muls.scanMaskFile, "r");
+		if (fp == NULL) { printf("Could not open the scan mask %s\n", muls.scanMaskFile); exit(1); }
+		std::vector<char> m;
+		int c;
+		while ((c = fgetc(fp)) != EOF) {
+			if (c == '0' || c == '1') m.push_back((char)(c-'0'));
+			else if (c == '#' || c == '%') { while ((c = fgetc(fp)) != EOF && c != '\n') {} }
+			else if (!(c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ',' || c == ';')) {
+				printf("scan mask %s: unexpected character '%c' (only 0 and 1)\n", muls.scanMaskFile, c);
+				exit(1);
+			}
+		}
+		fclose(fp);
+		if ((int)m.size() != muls.scanXN*muls.scanYN) {
+			printf("scan mask %s: %d values, but the scan has %d x %d = %d pixels\n", muls.scanMaskFile,
+				(int)m.size(), muls.scanXN, muls.scanYN, muls.scanXN*muls.scanYN);
+			exit(1);
+		}
+		muls.scanMask.swap(m);
+	}
+	else muls.scanMaskFile[0] = '\0';
+}
+
 void readFile() {
 	char answer[256],*strptr;
 	FILE *fpTemp;
@@ -849,16 +937,22 @@ void readFile() {
 	/**********************************************************************
 	* Read the atomic model positions !!!
 	*********************************************************************/
-	sprintf(muls.atomPosFile,muls.fileBase);
-	/* remove directory in front of file base: */
-	while ((strptr = strchr(muls.fileBase,'\\')) != NULL) strcpy(muls.fileBase,strptr+1);
+	snprintf(muls.atomPosFile,sizeof(muls.atomPosFile),"%s",muls.fileBase);
+	/* remove the folder in front of the file base ('/' and '\\' on every system; 2.22 removed only '\\', so
+	   on Linux and macOS "models/a.cfg" gave file names in a folder "models" below the output folder) */
+	{
+		const char *base = muls.fileBase, *c;
+		for (c = muls.fileBase; *c; c++) if (*c == '/' || *c == '\\') base = c+1;
+		memmove(muls.fileBase, base, strlen(base)+1);
+	}
 
-	/* add a '_' to fileBase, if not existent */
+	/* add a '_' to fileBase, if not existent; the extension starts at the last '.' (2.22: the first '.',
+	   "SrTiO3.x2.cfg" became "SrTiO3_") */
 	if (strrchr(muls.fileBase,'_') != muls.fileBase+strlen(muls.fileBase)-1) {
-		if ((strPtr = strchr(muls.fileBase,'.')) != NULL) sprintf(strPtr,"_");
+		if ((strPtr = strrchr(muls.fileBase,'.')) != NULL && strPtr != muls.fileBase) sprintf(strPtr,"_");
 		else strcat(muls.fileBase,"_");
 	}
-	if (strchr(muls.atomPosFile,'.') == NULL) {
+	if (strchr(qstemBaseName(muls.atomPosFile),'.') == NULL) {
 		/*   
 		strPtr = strrchr(muls.atomPosFile,'_');
 		if (strPtr != NULL)
@@ -866,7 +960,7 @@ void readFile() {
 		*/
 		/* take atomPosFile as is, or add an ending to it, if it has none yet
 		*/
-		if (strrchr(muls.atomPosFile,'.') == NULL) {
+		if (strrchr(qstemBaseName(muls.atomPosFile),'.') == NULL) {
 			sprintf(buf,"%s.cssr",muls.atomPosFile);
 			if ((fpTemp=fopen(buf,"r")) == NULL) {
 				sprintf(buf,"%s.cfg",muls.atomPosFile);
@@ -1143,6 +1237,8 @@ void readFile() {
 		if (readparam("propagation progress interval:",buf,1)) 
 			sscanf(buf,"%d",&(muls.displayProgInterval));
 	}
+	readIncidentWaveAndMask();
+
 	muls.displayPotCalcInterval = 1000;
 	if (readparam("potential progress interval:",buf,1)) 
 		sscanf(buf,"%d",&(muls.displayPotCalcInterval));
@@ -2092,8 +2188,11 @@ void doTEM() {
 		// probe(&muls,muls.scanXStart,muls.scanYStart);
 
 		//muls.nslic0 = 0;
-		// produce an incident plane wave:
-		if ((muls.btiltx == 0) && (muls.btilty == 0)) {
+		// produce an incident plane wave (or the wave of 'incident wave:', unshifted):
+		if (!muls.waveIn.empty()) {
+			incidentWave(&muls, wave, muls.nx/2*muls.resolutionX, muls.ny/2*muls.resolutionY);
+		}
+		else if ((muls.btiltx == 0) && (muls.btilty == 0)) {
 			for (ix=0;ix<muls.nx;ix++) for (iy=0;iy<muls.ny;iy++) {
 				wave->wave[ix][iy][0] = 1;	wave->wave[ix][iy][1] = 0;
 			}
@@ -2433,6 +2532,16 @@ void doSTEM() {
 
 	muls.chisq = std::vector<double>(muls.avgRuns);
 	totalRuns = muls.avgRuns;
+
+	/* the scan pixels to compute (index ix*scanYN+iy); 'scan mask:' selects some of them */
+	std::vector<int> pixels;
+	for (int p = 0; p < muls.scanXN*muls.scanYN; p++) {
+		const int px0 = p / muls.scanYN, py0 = p % muls.scanYN;
+		if (muls.scanMask.empty() || muls.scanMask[(size_t)py0*muls.scanXN+px0]) pixels.push_back(p);
+	}
+	if (!muls.scanMask.empty())
+		printf("Scan mask %s: %d of %d pixels\n", muls.scanMaskFile, (int)pixels.size(), muls.scanXN*muls.scanYN);
+	if (pixels.empty()) { printf("The scan mask selects no pixel\n"); return; }
 	timer = cputim();
 
 	/* average over several runs of for TDS */
@@ -2548,7 +2657,7 @@ void doSTEM() {
 							printf("GPU: this configuration (several slabs or save level > 1) runs on the CPU\n");
 					}
 					else {
-						const int npix = muls.scanXN*muls.scanYN;
+						const int npix = (int)pixels.size();
 						const int nb = std::min(gpuBatchSize(&muls), npix);
 						wave = waves[0];
 						probe(&muls, wave, muls.nx/2*muls.resolutionX, muls.ny/2*muls.resolutionY);
@@ -2561,8 +2670,8 @@ void doSTEM() {
 						for (int first = 0; first < npix && doneOnGpu; first += nb) {
 							const int cnt = std::min(nb, npix-first);
 							for (int b = 0; b < cnt; b++) {
-								dx[b] = (first+b) / muls.scanYN;
-								dy[b] = (first+b) % muls.scanYN;
+								dx[b] = pixels[first+b] / muls.scanYN;
+								dy[b] = pixels[first+b] % muls.scanYN;
 								potentialOffsets(dx[b], dy[b], px[b], py[b]);
 							}
 							doneOnGpu = gpuRunSTEMBatch(&muls, probeWave.data(), cnt, px.data(), py.data(), dx.data(),
@@ -2590,11 +2699,11 @@ void doSTEM() {
 				*************************************************/
 				if (!doneOnGpu) {
 #pragma omp parallel for private(ix, iy, wave, timer) schedule(dynamic)
-				for (i=0; i < (muls.scanXN * muls.scanYN); i++)
+				for (int k=0; k < (int)pixels.size(); k++)
 				{
 					timer=cputim();
-					ix = i / muls.scanYN;
-					iy = i % muls.scanYN;
+					ix = pixels[k] / muls.scanYN;
+					iy = pixels[k] % muls.scanYN;
 
 					wave = waves[omp_get_thread_num()];
 
@@ -2633,7 +2742,7 @@ void doSTEM() {
 						#pragma omp atomic
 						total_time += cputim()-timer;
 						printf("Pixels complete: (%d/%d), int.=%.3f, avg time per pixel: %.2fsec\n",
-							muls.complete_pixels, muls.scanXN*muls.scanYN, wave->intIntensity,
+							muls.complete_pixels, (int)pixels.size(), wave->intIntensity,
 							(total_time)/muls.complete_pixels);
 					}
 				} /* end of looping through STEM image pixels */
@@ -2648,7 +2757,7 @@ void doSTEM() {
 		/*************************************************************/
 		if (muls.avgCount>1)
 			muls.chisq[muls.avgCount-1] = muls.chisq[muls.avgCount-1]/(double)(muls.nx*muls.ny);
-		muls.intIntensity = collectedIntensity/(muls.scanXN*muls.scanYN);
+		muls.intIntensity = collectedIntensity/(double)pixels.size();
 		displayProgress(1);
 	} /* end of loop over muls.avgCount */
 

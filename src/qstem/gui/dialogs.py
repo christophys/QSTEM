@@ -26,6 +26,8 @@ class AdvancedSettings(FigPopup):
         f.set("edit_propProgInterval", "String", f"{cfg.propProgInterval:d}")
         f.set("edit_potProgInterval", "String", f"{cfg.potProgInterval:d}")
         f.set("checkbox_TDStrajectory", "Value", cfg.writeTdsTrajectory)
+        f.set("edit_IncidentWave", "String", cfg.incidentWave)
+        f.set("edit_ScanMask", "String", cfg.scanMask)
 
     def pushbutton_Ok_Callback(self):
         f, c = self.fig, self.cfg
@@ -37,6 +39,8 @@ class AdvancedSettings(FigPopup):
         c.propProgInterval = int(math.floor(f.num("edit_propProgInterval", c.propProgInterval)))
         c.potProgInterval = int(math.floor(f.num("edit_potProgInterval", c.potProgInterval)))
         c.writeTdsTrajectory = bool(f.get("checkbox_TDStrajectory", "Value"))
+        c.incidentWave = str(f.get("edit_IncidentWave", "String") or "").strip().strip('"')
+        c.scanMask = str(f.get("edit_ScanMask", "String") or "").strip().strip('"')
         self.close()
 
     def pushbutton_Cancel_Callback(self):

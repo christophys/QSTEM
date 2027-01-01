@@ -99,6 +99,8 @@ class QstemConfig:
     TDS: bool = False
     TDSruns: int = 30
     writeTdsTrajectory: bool = False   # CFG file of the displaced atoms of every TDS run
+    incidentWave: str = ""             # complex wave (.img/.nxs) replacing the probe (STEM, CBED) or plane wave (TEM)
+    scanMask: str = ""                 # STEM: text file of 0/1 (scan_y_pixels rows): only pixels marked 1
     BeamTiltX: float = 0.0                # deg
     BeamTiltY: float = 0.0
     TiltBack: bool = False
@@ -209,6 +211,10 @@ def write_qsc(cfg: QstemConfig, file_name: Optional[str] = None) -> str:
     w(f"temperature: {cfg.Temperature:f}\t% temperature in Kelvin ")
     if cfg.writeTdsTrajectory:
         w("write TDS trajectory: yes % CFG file of the displaced atoms of every TDS run")
+    if cfg.incidentWave:
+        w(f'incident wave: "{_rel(cfg.incidentWave, target_dir)}" % replaces the probe (STEM, CBED) / plane wave (TEM)')
+    if cfg.scanMask:
+        w(f'scan mask: "{_rel(cfg.scanMask, target_dir)}" % STEM: only the pixels marked 1')
     w(f"slice-thickness: {cfg.SliceThickness:f}  % slice thckness in A")
     w(f"slices: {int(cfg.Nslice)}\t\t% number of different slices per slab in z-direction")
     w("center slices: yes      % center slices" if cfg.CenterSlices else "center slices: no       % do not center slices")
@@ -311,6 +317,18 @@ def parse_qsc(text: str):
     return out
 
 
+def _rel(path: str, folder: str) -> str:
+    """path relative to folder if it lies below it (stem3 runs in the folder of the configuration)."""
+    if not os.path.isabs(path):
+        return path
+    folder = os.path.abspath(folder or ".")
+    try:
+        r = os.path.relpath(path, folder)
+    except ValueError:          # other drive (Windows)
+        return path
+    return path if r.startswith("..") else r.replace(os.sep, "/")
+
+
 def _first_word(v) -> str:
     if v is None:
         return ""
@@ -378,6 +396,8 @@ def read_qsc(file_name: str, cfg: Optional[QstemConfig] = None) -> QstemConfig:
     cfg.Temperature = _num(p.get("temperature"), 300)
     cfg.TDSruns = int(_num(p.get("Runs for averaging"), 1))
     cfg.writeTdsTrajectory = p.get("write TDS trajectory", "no").startswith("y")
+    cfg.incidentWave = _first_word(p.get("incident wave", p.get("wavename", "")))
+    cfg.scanMask = _first_word(p.get("scan mask", p.get("maskname", "")))
     cube = p.get("Cube")
     if cube:
         v = [float(x) for x in re.findall(r"[-+0-9.eE]+", cube)[:3]]

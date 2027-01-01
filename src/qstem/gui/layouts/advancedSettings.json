@@ -5,7 +5,7 @@
   131.20000000000002,
   27.076923076923084,
   43.80000000000001,
-  23.692307692307693
+  30.292307692307695
  ],
  "Units": "characters",
  "Name": "Advanced Settings",
@@ -20,10 +20,10 @@
    "Tag": "pushbutton_Ok",
    "String": "Ok",
    "Position": [
-    0.08715596330275228,
-    0.056910569105691075,
-    0.8302752293577981,
-    0.09349593495934966
+    0.087,
+    0.03,
+    0.83,
+    0.075
    ],
    "Units": "normalized",
    "FontWeight": "bold"
@@ -35,7 +35,7 @@
     3.8000000000000003,
     4.615384615384616,
     36.2,
-    17.46153846153846
+    24.06153846153846
    ],
    "Units": "characters",
    "Title": "Advanced Settings",
@@ -278,6 +278,64 @@
       1.153846153846154
      ],
      "Units": "characters"
+    },
+    {
+     "type": "uicontrol",
+     "Tag": "text_IncidentWave",
+     "Style": "text",
+     "String": "Incident wave (.img, .nxs):",
+     "Position": [
+      1.6,
+      20.9,
+      32.0,
+      1.153846153846154
+     ],
+     "Units": "characters",
+     "HorizontalAlignment": "left",
+     "TooltipString": "complex wave of the probe array size: replaces the probe (STEM, CBED) or the plane wave (TEM)"
+    },
+    {
+     "type": "uicontrol",
+     "Tag": "edit_IncidentWave",
+     "Style": "edit",
+     "String": "",
+     "Position": [
+      1.6,
+      19.1,
+      32.4,
+      1.6153846153846154
+     ],
+     "Units": "characters",
+     "HorizontalAlignment": "left"
+    },
+    {
+     "type": "uicontrol",
+     "Tag": "text_ScanMask",
+     "Style": "text",
+     "String": "STEM scan mask (text file of 0/1):",
+     "Position": [
+      1.6,
+      17.5,
+      32.0,
+      1.153846153846154
+     ],
+     "Units": "characters",
+     "HorizontalAlignment": "left",
+     "TooltipString": "scan_y_pixels rows of scan_x_pixels values: only pixels marked 1 are computed"
+    },
+    {
+     "type": "uicontrol",
+     "Tag": "edit_ScanMask",
+     "Style": "edit",
+     "String": "",
+     "Position": [
+      1.6,
+      15.7,
+      32.4,
+      1.6153846153846154
+     ],
+     "Units": "characters",
+     "HorizontalAlignment": "left"
     }
    ]
   }

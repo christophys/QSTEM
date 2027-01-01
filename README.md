@@ -85,6 +85,24 @@ stem3 [options] config.qsc
   --nxs | --img          output format (default: .nxs)
 ```
 
+Configuration keys of QSTEM 3 besides those of 2.22 (GUI: Advanced Settings):
+
+```
+incident wave: "probe.img"   % complex wave (.img or .nxs) of the size of the probe array (nx x ny): replaces
+                             % the probe in STEM and CBED (its centre pixel nx/2, ny/2 is moved to each probe
+                             % position) and the plane wave in TEM; normalized like the probe
+scan mask: "mask.txt"        % STEM: text file with scan_y_pixels rows of scan_x_pixels values 0 or 1; only the
+                             % pixels marked 1 are computed, the others are 0 in the images ('#' starts a comment)
+write TDS trajectory: yes    % the displaced atoms of every TDS run as <model>_TDS_<run>.cfg
+```
+
+`incident wave:` and `scan mask:` take up ideas of the QSTEM repository after 2013 (`wavename:`, R. McLeod,
+2014; `maskname:`, C. Kramberger, 2017; both names are also read).  A measured or shaped probe (vortex beam,
+a wave from a holography set-up) can be used this way; the wave file can be an exit wave or probe written by
+stem3 (`wave_probe.img` with save level 3 in CBED mode).  The GUI reads models in Kirkland's XYZ format
+(title, cell, `Z x y z occupancy wobble`, `-1`; B = 8π² wobble²) as well as standard XYZ files, and writes
+them as `<name>_xyz.cfg` for stem3.
+
 ### Results compared with the C version 2.22
 
 stem3 3.0 gives the same results as the C version 2.22 of stem3 (`legacy/stem3_c_2.22`, April 2013), which was
@@ -103,11 +121,15 @@ displacements).  Intentional differences:
 * *Tilt back* multiplies `wave.img` by the correct phase (2.22 multiplied real and imaginary part separately);
 * box mode (`Cube:`) with an offset (`xOffset`, `yOffset`, `zOffset`) finds all unit cells that reach into the
   box (2.22 applied the offset after rotating the corners of the cube and could miss atoms);
+* a model file in another folder (`filename: models/SrTiO3.v2.cfg`) gives the potential slices
+  `SrTiO3.v2_<n>.img` in the output folder (2.22 kept the folder on Linux and macOS and cut the name at the first
+  dot; fix from the QSTEM repository, R. McLeod, 2015);
 * the 2D potential (`potential3D: no`) no longer contains NaN (2.22 read outside the atom potential box);
 * bugs of the later C++ version 2.30 are fixed: no averaging of STEM images over TDS runs, crashes in TEM and
   CBED mode, corrupted averaged CBED patterns with TDS, atom configuration files written in every TDS run,
   file names longer than 32 characters;
-* new: GPU support, CIF input, NeXus/NXem output, multi-threading that gives the same result as one thread;
+* new: GPU support, CIF input, NeXus/NXem output, multi-threading that gives the same result as one thread,
+  incident wave and STEM scan mask (see above);
 * new: `write TDS trajectory: yes` (GUI: Advanced Settings) writes the displaced atoms of every TDS run as
   `<model>_TDS_<run>.cfg` into the output folder.
 

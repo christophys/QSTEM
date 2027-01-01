@@ -175,6 +175,53 @@ void CImageIO::ReadHeader(const char *fileName)
   fclose(fp);
 }
 
+bool CImageIO::ReadComplexFile(const char *fileName, int &nx, int &ny, double &dx, double &dy,
+                               std::vector<float> &data, std::string &err)
+{
+  std::string name(fileName);
+  size_t len = name.size();
+  if (len > 4 && name.compare(len-4, 4, ".nxs") == 0) {
+    NxsImageInfo info;
+    if (!nxsReadHeader(fileName, &info)) {
+      err = nxsAvailable() ? "not a NeXus image written by QSTEM" : "this stem3 was built without HDF5 (.nxs)";
+      return false;
+    }
+    if (!info.complex) { err = "the file holds an intensity, not a complex wave"; return false; }
+    nx = info.nx; ny = info.ny; dx = info.dx; dy = info.dy;
+    data.assign((size_t)2*nx*ny, 0.0f);
+    if (!nxsRead(fileName, data.data(), nx, ny, true, NULL)) { err = "could not read the wave"; return false; }
+    return true;
+  }
+  FILE *fp = fopen(fileName, "rb");
+  if (fp == NULL) { err = "could not open the file"; return false; }
+  int ints[8];
+  double dbls[3];
+  if (fread(ints, sizeof(int), 8, fp) != 8 || fread(dbls, sizeof(double), 3, fp) != 3) {
+    fclose(fp); err = "could not read the .img header"; return false;
+  }
+  int headerSize = ints[0], paramSize = ints[1], commentSize = ints[2], complexFlag = ints[5], dataSize = ints[6];
+  nx = ints[3]; ny = ints[4]; dx = dbls[1]; dy = dbls[2];
+  if (nx <= 0 || ny <= 0 || nx > 65536 || ny > 65536 || paramSize < 0 || commentSize < 0) {
+    fclose(fp); err = "invalid .img header"; return false;
+  }
+  if (!complexFlag || (dataSize != 8 && dataSize != 16)) {
+    fclose(fp); err = "the file holds a real image, not a complex wave"; return false;
+  }
+  fseek(fp, headerSize + 8L*paramSize + commentSize, SEEK_SET);
+  size_t n = (size_t)nx*ny;
+  data.assign(2*n, 0.0f);
+  size_t nRead;
+  if (dataSize == 8) nRead = fread(data.data(), 8, n, fp);
+  else {
+    std::vector<double> d(2*n);
+    nRead = fread(d.data(), 16, n, fp);
+    for (size_t i = 0; i < 2*n; i++) data[i] = (float)d[i];
+  }
+  fclose(fp);
+  if (nRead != n) { err = "the file is too short"; return false; }
+  return true;
+}
+
 void CImageIO::ReadImage(void **pix, int nx, int ny, const char *fileName) 
 {
   std::string name = FileName(fileName);

@@ -174,3 +174,56 @@ def test_mp_structure_dict():
                    {"species": [{"element": "Ti", "occu": 1}], "abc": [0.5, 0.5, 0.5]}]}
     st = search.structure_from_pymatgen_dict(d)
     assert list(st.Z) == [38, 22]
+
+
+KIRKLAND_XYZ = """SrTiO3 (Kirkland format)
+3.905 3.905 3.905
+38 0.0 0.0 0.0 1.0 0.085
+22 1.9525 1.9525 1.9525 1.0 0.076
+8 1.9525 1.9525 0.0 1.0 0.08
+8 1.9525 0.0 1.9525 0.9 0.08
+8 0.0 1.9525 1.9525 1.0 0.08
+-1
+"""
+
+
+def test_kirkland_xyz(tmp_path):
+    import math
+    from qstem.structure import read_structure
+    fn = tmp_path / "sto.xyz"
+    fn.write_text(KIRKLAND_XYZ)
+    st = read_structure(str(fn))
+    assert st.natoms == 5 and list(st.Z) == [38, 22, 8, 8, 8]
+    assert np.allclose(np.diag(st.M), 3.905)
+    assert np.allclose(st.frac[1], 0.5)
+    assert st.occ[3] == pytest.approx(0.9)
+    assert st.B[0] == pytest.approx(8 * math.pi ** 2 * 0.085 ** 2)
+    assert "Kirkland" in st.notes[0]
+    # two numbers in the cell line: c from the atoms; no occupancy/wobble columns
+    fn.write_text("title\n10 12\n6 1 2 3\n6 4 5 6\n-1\n")
+    st = read_structure(str(fn))
+    assert st.natoms == 2 and st.M[0, 0] == 10 and st.M[1, 1] == 12 and st.M[2, 2] >= 6
+    assert np.all(st.occ == 1) and np.all(st.B == 0)
+    # standard XYZ still works
+    fn.write_text("2\ncomment\nC 0 0 0\nO 1.2 0 0\n")
+    st = read_structure(str(fn))
+    assert list(st.Z) == [6, 8]
+
+
+def test_incident_wave_and_scan_mask_keys(tmp_path):
+    from qstem.config import QstemConfig, read_qsc, write_qsc
+    c = QstemConfig()
+    c.configPath = str(tmp_path)
+    c.incidentWave = str(tmp_path / "waves" / "probe.img")
+    c.scanMask = "mask.txt"
+    fn = str(tmp_path / "a.qsc")
+    with open(fn, "w") as f:
+        f.write(write_qsc(c, fn))
+    text = open(fn).read()
+    assert 'incident wave: "waves/probe.img"' in text and 'scan mask: "mask.txt"' in text
+    r = read_qsc(fn)
+    assert r.incidentWave == "waves/probe.img" and r.scanMask == "mask.txt"
+    with open(fn, "w") as f:                    # keys of QSTEM 2014/2017
+        f.write("mode: STEM\nwavename: w.img\nmaskname: m.txt\n")
+    r = read_qsc(fn)
+    assert r.incidentWave == "w.img" and r.scanMask == "m.txt"

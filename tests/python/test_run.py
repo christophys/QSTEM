@@ -128,3 +128,43 @@ def test_help_links_manual_pdf(tmp_path):
     text = "".join(htmls(box.body if hasattr(box, "body") else box.widget))
     assert ('href="https://raw.githubusercontent.com/christophys/QSTEM/master/docs/QSTEM_User_Manual.pdf"'
             in text)
+
+
+def test_start_script_sends_wave_and_mask(tmp_path):
+    sim = tmp_path / "sim"
+    sim.mkdir()
+    shutil.copy(os.path.join(DATA, "SrTiO3.cfg"), sim)
+    (sim / "mask.txt").write_text("1 0\n0 1\n")
+    (sim / "probe.img").write_bytes(b"\0" * 64)
+    cfg = QstemConfig()
+    cfg.configPath, cfg.configFile, cfg.posFileName, cfg.OutputFolder = str(sim), "a.qsc", "SrTiO3.cfg", "out"
+    cfg.scanMask, cfg.incidentWave = "mask.txt", str(sim / "probe.img")
+    s = H.start_script(cfg, "j", {"partition": "", "gres": "", "modules": "", "account": "", "email": ""})
+    assert "base64 -d > mask.txt" in s and "base64 -d > probe.img" in s
+    text, _m, _f = H.remote_config(cfg)
+    assert 'incident wave: "probe.img"' in text and 'scan mask: "mask.txt"' in text
+    cfg.scanMask = "missing.txt"
+    with pytest.raises(H.SubmitError):
+        H.start_script(cfg, "j", {})
+
+
+def test_load_xyz_converts_to_cfg(tmp_path):
+    pytest.importorskip("ipywidgets")
+    from qstem.gui.main import QstemApp
+    fn = tmp_path / "sto.xyz"
+    fn.write_text("SrTiO3\n3.905 3.905 3.905\n38 0 0 0 1 0.08\n22 1.9525 1.9525 1.9525 1 0.08\n-1\n")
+    app = QstemApp(str(tmp_path))
+    app.load_model(str(fn), show=False)
+    assert app.cfg.posFileName.endswith("sto_xyz.cfg") and os.path.exists(app.cfg.posFileName)
+
+
+def test_advanced_settings_files(tmp_path):
+    pytest.importorskip("ipywidgets")
+    from qstem.gui.main import QstemApp
+    app = QstemApp(str(tmp_path))
+    app.pushbutton_Advanced_Callback()
+    dlg = app.desktop.windows[-1]
+    dlg.fig.set("edit_IncidentWave", "String", "probe.img")
+    dlg.fig.set("edit_ScanMask", "String", '"mask.txt"')
+    dlg.pushbutton_Ok_Callback()
+    assert app.cfg.incidentWave == "probe.img" and app.cfg.scanMask == "mask.txt"

@@ -76,8 +76,24 @@ def remote_config(cfg: QstemConfig):
     c.posFileName = os.path.basename(model) if model else ""
     c.OutputFolder = os.path.basename(os.path.normpath(cfg.OutputFolder or "results")) or "results"
     c.configPath = ""
+    for attr in ("incidentWave", "scanMask"):       # sent with the job (see input_files)
+        v = getattr(cfg, attr, "")
+        setattr(c, attr, os.path.basename(v) if v else "")
     text = write_qsc(c, None)
     return text, (model if model and os.path.isfile(model) else None), c.OutputFolder
+
+
+def input_files(cfg: QstemConfig):
+    """Further input files of the configuration (incident wave, scan mask) that exist on this computer."""
+    out = []
+    for attr in ("incidentWave", "scanMask"):
+        v = getattr(cfg, attr, "")
+        if v:
+            p = v if os.path.isabs(v) else os.path.join(cfg.configPath or ".", v)
+            if not os.path.isfile(p):
+                raise SubmitError(f"{attr} file not found: {p}")
+            out.append(p)
+    return out
 
 
 def _gres(gres: str) -> str:
@@ -96,12 +112,12 @@ def start_script(cfg: QstemConfig, job: str, slurm: Dict[str, str], cpus: int = 
     lines = ["set -e", "umask 077",
              f"J={JOBS_DIR}/{job}", 'mkdir -p "$J/logs"', 'cd "$J"',
              f"echo {q(base64.b64encode(text.encode()).decode())} | base64 -d > {qsc}"]
-    if model:
-        with open(model, "rb") as f:
+    for path in ([model] if model else []) + input_files(cfg):
+        with open(path, "rb") as f:
             data = base64.b64encode(f.read()).decode()
-        lines += [f"base64 -d > {q(os.path.basename(model))} <<'QSTEM_MODEL_EOF'"]
+        lines += [f"base64 -d > {q(os.path.basename(path))} <<'QSTEM_FILE_EOF'"]
         lines += [data[i:i + 76] for i in range(0, len(data), 76)]
-        lines += ["QSTEM_MODEL_EOF"]
+        lines += ["QSTEM_FILE_EOF"]
     mods = slurm.get("modules", "").strip()
     load = f"module load {mods} 2>/dev/null || true" if mods else ":"
     gres = _gres(slurm.get("gres", ""))

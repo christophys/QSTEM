@@ -66,6 +66,10 @@ public:
   static void SetOutputFormat(int format);
   static int OutputFormat();
   static std::string FileName(const char *fileName);
+  /* a complex image (.img or .nxs, the name as given): data = re, im pairs with index ix*ny+iy;
+     false and err if it cannot be read or is not complex */
+  static bool ReadComplexFile(const char *fileName, int &nx, int &ny, double &dx, double &dy,
+                              std::vector<float> &data, std::string &err);
 private:
   static int s_format;
   void WriteData(void **pix, const char *fileName);

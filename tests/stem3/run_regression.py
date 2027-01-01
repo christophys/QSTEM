@@ -54,6 +54,16 @@ def read_img(fn):
         return np.fromfile(f, dt, nx * ny).reshape(nx, ny)
 
 
+def write_img(fn, a, dx, dy, comment="wave function"):
+    """complex64 .img file (QSTEM format, header version 1)."""
+    a = np.asarray(a, np.complex64)
+    c = comment.encode()
+    with open(fn, "wb") as f:
+        f.write(struct.pack("iiiiiiiiddd", 56, 0, len(c), a.shape[0], a.shape[1], 1, 8, 1, 0.0, dx, dy))
+        f.write(c)
+        f.write(a.tobytes())
+
+
 def config(mode, model, folder, settings=None):
     t = open(os.path.join(HERE, "template.qsc")).read()
     t = t.replace("{mode}", mode).replace("{model}", model).replace("{folder}", folder)
@@ -163,6 +173,59 @@ def main():
                 compare(f"tem/{fn}.nxs (default plot {p})", g[key][()].T, read_img(os.path.join(out["tem"], fn + ".img")),
                         1e-6, failures)
 
+    print("Incident wave (incident wave:), scan mask (scan mask:), model in a folder:")
+    one = {"OMP_NUM_THREADS": "1"}
+    # the probe of the CBED run (written with save level 3) as incident wave gives the same results
+    d, _ = run(stem3, work, "CBED", "SrTiO3.cfg", "cbed_probe", cpu, one, {"save level": "3"})
+    shutil.copy(os.path.join(d, "wave_probe.img"), os.path.join(work, "probe_in.img"))
+    d, _ = run(stem3, work, "CBED", "SrTiO3.cfg", "cbed_wavein", cpu, one, {"incident wave": "probe_in.img"})
+    compare("cbed_wavein/diff_1.img", read_img(os.path.join(d, "diff_1.img")),
+            read_img(os.path.join(out["cbed"], "diff_1.img")), 1e-5, failures)
+    d, _ = run(stem3, work, "STEM", "SrTiO3.cfg", "stem_wavein", cpu, None, {"incident wave": "probe_in.img"})
+    for fn in ("detector1_1.img", "detector4_1.img"):
+        compare("stem_wavein/" + fn, read_img(os.path.join(d, fn)), read_img(os.path.join(out["stem"], fn)), 1e-5,
+                failures)
+    # off-centre probe (source size): the centred wave is shifted like the probe
+    src = {"Source Size (diameter)": "1.5", "save level": "1"}
+    d0, _ = run(stem3, work, "CBED", "SrTiO3.cfg", "cbed_src", cpu, one, src)
+    d, _ = run(stem3, work, "CBED", "SrTiO3.cfg", "cbed_src_wavein", cpu, one, dict(src, **{"incident wave": "probe_in.img"}))
+    compare("cbed_src_wavein/diff_1.img", read_img(os.path.join(d, "diff_1.img")),
+            read_img(os.path.join(d0, "diff_1.img")), 1e-4, failures)
+    # a plane wave of ones as incident wave in TEM mode
+    write_img(os.path.join(work, "plane.img"), np.ones((128, 128), np.complex64), 0.1, 0.1)
+    d, _ = run(stem3, work, "TEM", "SrTiO3.cfg", "tem_wavein", cpu, one, {"incident wave": '"plane.img"'})
+    compare("tem_wavein/wave_1.img", read_img(os.path.join(d, "wave_1.img")),
+            read_img(os.path.join(out["tem"], "wave_1.img")), 1e-6, failures)
+    # scan mask: the selected pixels as in the full scan, the others 0
+    mask = np.zeros((6, 6), int)            # rows: y, columns: x
+    mask[1:4, 2:6] = 1
+    mask[5, 0] = 1
+    with open(os.path.join(work, "mask.txt"), "w") as f:
+        f.write("# scan mask: 6 rows (y) of 6 values (x)\n" + "\n".join(" ".join(map(str, r)) for r in mask) + "\n")
+    d, log = run(stem3, work, "STEM", "SrTiO3.cfg", "stem_mask", cpu, None, {"scan mask": "mask.txt"})
+    if "Scan mask mask.txt: 13 of 36 pixels" not in log:
+        print("  FAIL stem_mask: pixel count not reported")
+        failures.append("stem_mask/log")
+    for fn in ("detector1_1.img", "detector3_1.img"):
+        full, m = read_img(os.path.join(out["stem"], fn)), read_img(os.path.join(d, fn))
+        sel = mask.T.astype(bool)              # images are [ix, iy]
+        compare("stem_mask/" + fn + " (selected)", m[sel], full[sel], 1e-6, failures)
+        if np.any(m[~sel] != 0):
+            print(f"  FAIL stem_mask/{fn}: pixels outside the mask are not 0")
+            failures.append("stem_mask/" + fn)
+    # model file in a folder: the potential slices are written into the output folder
+    os.makedirs(os.path.join(work, "models"), exist_ok=True)
+    shutil.copy(os.path.join(work, "SrTiO3.cfg"), os.path.join(work, "models", "SrTiO3.v2.cfg"))
+    d, _ = run(stem3, work, "TEM", "models/SrTiO3.v2.cfg", "tem_folder", cpu, one, {"save potential": "yes"})
+    pots = sorted(f for f in os.listdir(d) if f.startswith("SrTiO3.v2_") and f.endswith(".img"))
+    if not pots:
+        print(f"  FAIL tem_folder: no potential slices SrTiO3.v2_<n>.img in {d}: {sorted(os.listdir(d))[:8]}")
+        failures.append("tem_folder/potential")
+    else:
+        print(f"  ok   tem_folder: {len(pots)} potential slices ({pots[0]} ...)")
+    compare("tem_folder/wave_1.img", read_img(os.path.join(d, "wave_1.img")),
+            read_img(os.path.join(out["tem"], "wave_1.img")), 1e-6, failures)
+
     gpu = ["--gpu", "--img"] + (["--opencl-cpu"] if a.opencl_cpu else [])
     probe = subprocess.run([stem3, "--list-devices"], capture_output=True, text=True).stdout
     has_gpu = "without OpenCL" not in probe and (("GPU)" in probe) or (a.opencl_cpu and "platform" in probe))
@@ -177,6 +240,9 @@ def main():
             for fn in files:
                 compare(f"{name}/{fn}", read_img(os.path.join(d, fn)), read_img(os.path.join(out[name], fn)), 2e-5,
                         failures)
+        d, _ = run(stem3, work, "STEM", "SrTiO3.cfg", "stem_mask_gpu", gpu, settings={"scan mask": "mask.txt"})
+        compare("stem_mask/detector1_1.img", read_img(os.path.join(d, "detector1_1.img")),
+                read_img(os.path.join(work, "stem_mask", "detector1_1.img")), 2e-5, failures)
     else:
         print("GPU test skipped (no OpenCL GPU found)")
 
