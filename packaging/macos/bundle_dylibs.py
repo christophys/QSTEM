@@ -38,32 +38,35 @@ def resolve(dep, origin, rp):
 
 def main(exe, libdir):
     os.makedirs(libdir, exist_ok=True)
-    todo, done = [os.path.abspath(exe)], set()
+    exe = os.path.abspath(exe)
+    # (original file: where its dependencies and rpaths are resolved, file to change)
+    todo, done = [(exe, exe)], set()
     while todo:
-        f = todo.pop()
+        orig, f = todo.pop()
         if f in done:
             continue
         done.add(f)
-        rp = rpaths(f)
-        is_exe = f == os.path.abspath(exe)
-        for d in deps(f):
-            if d.startswith(SYSTEM) or d.startswith("@executable_path/../libs/"):
+        rp = rpaths(orig)
+        for d in deps(orig):
+            if d.startswith(SYSTEM):
                 continue
-            src = resolve(d, f, rp)
+            src = resolve(d, orig, rp)
             if src is None:
-                if os.path.basename(d) == os.path.basename(f):      # its own install name
+                if os.path.basename(d) == os.path.basename(orig):     # its own install name
                     continue
-                sys.exit(f"{f}: cannot find {d}")
+                sys.exit(f"{orig}: cannot find {d}")
+            if os.path.realpath(src) == os.path.realpath(orig):
+                continue
             name = os.path.basename(src)
             dst = os.path.join(libdir, name)
             if not os.path.exists(dst):
                 shutil.copy2(src, dst)
                 os.chmod(dst, 0o755)
                 subprocess.check_call(["install_name_tool", "-id", f"@executable_path/../libs/{name}", dst])
-                todo.append(dst)
+                todo.append((src, dst))
             subprocess.check_call(["install_name_tool", "-change", d, f"@executable_path/../libs/{name}", f])
-        if not is_exe:
-            for r in rp:
+        if f != exe:
+            for r in rpaths(f):
                 subprocess.call(["install_name_tool", "-delete_rpath", r, f], stderr=subprocess.DEVNULL)
     print("bundled:", sorted(os.listdir(libdir)))
 

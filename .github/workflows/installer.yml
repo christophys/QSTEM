@@ -118,7 +118,7 @@ jobs:
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: build
-          create-args: hdf5 llvm-openmp cmake
+          create-args: hdf5=*=nompi* llvm-openmp cmake
           init-shell: bash
       - name: Version
         run: echo "QSTEM_VERSION=$($pythonLocation/bin/python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
