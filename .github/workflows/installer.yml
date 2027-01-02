@@ -38,6 +38,7 @@ jobs:
       - name: Bundle
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           $b = "dist\bundle"
           New-Item -ItemType Directory -Force "$b\bin", "$b\docs", "$b\examples" | Out-Null
           Copy-Item build\bin\Release\*.exe, build\bin\Release\*.dll "$b\bin\"
@@ -55,12 +56,14 @@ jobs:
       - name: Inno Setup
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=$env:QSTEM_VERSION /DBundle=..\..\dist\bundle packaging\windows\qstem.iss
           Get-Item dist\QSTEM-Setup-Windows.exe
       - name: Test the installer
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           Start-Process dist\QSTEM-Setup-Windows.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=addpath,assocqsc,desktopicon','/DIR=C:\QSTEMtest','/LOG=install.log'
           Get-Content install.log -Tail 15
           $work = [Environment]::GetFolderPath('MyDocuments') + '\QSTEM'

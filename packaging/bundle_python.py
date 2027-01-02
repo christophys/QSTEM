@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,9 @@ def main():
     shutil.rmtree(dest, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
     run(["uv", "python", "install", a.python, "--install-dir", tmp])
-    found = [d for d in glob.glob(os.path.join(tmp, "cpython-*")) if os.path.isdir(d) and not os.path.islink(d)]
+    # the folder with the full version (cpython-3.12.16-...); cpython-3.12-... is a link (or junction) to it
+    found = [d for d in glob.glob(os.path.join(tmp, "cpython-*"))
+             if os.path.isdir(d) and re.match(r"cpython-\d+\.\d+\.\d+", os.path.basename(d))]
     if len(found) != 1:
         sys.exit(f"expected one Python in {tmp}: {found}")
     shutil.move(found[0], dest)
