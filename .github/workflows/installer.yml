@@ -174,7 +174,8 @@ jobs:
           path: dist/QSTEM-macOS.pkg
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # explicit results: a cancelled Apple Silicon job (no runner available) must not skip the release
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' && needs.macos-installer.result == 'success' }}
     needs: [windows, macos-installer]
     runs-on: ubuntu-latest
     steps:
