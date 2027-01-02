@@ -151,6 +151,7 @@ def test_search_cod_mocked():
 def test_search_nomad_mocked():
     def get(url, data=None, headers=None, raw=False, **kw):
         if url.endswith("/entries/query"):
+            assert url.startswith(search.NOMAD_CENTRAL)          # central NOMAD by default
             assert data["query"]["results.material.elements"] == {"all": ["Sr", "Ti", "O"]}
             return {"data": [{"entry_id": "abc", "upload_id": "u1", "mainfile": "calc/vasprun.xml",
                               "results": {"material": {"chemical_formula_hill": "O3SrTi",
@@ -166,6 +167,20 @@ def test_search_nomad_mocked():
     st, text = search.load_hit(hits[0], get=get)
     assert text is None and st.natoms == 5
     assert np.allclose(np.diag(st.M), 3.905)
+
+
+def test_nomad_api_addresses():
+    n = search.normalize_nomad_api
+    assert n("https://nomad-lab.eu/staging/") == search.NOMAD_CENTRAL
+    assert n("") == search.NOMAD_CENTRAL
+    assert n("https://nomad-lab.eu/prod/v1/staging/gui/search/entries") == search.NOMAD_CENTRAL
+    assert n("https://oasis.example.org/nomad-oasis/gui/") == "https://oasis.example.org/nomad-oasis/api/v1"
+    assert n("https://oasis.example.org/nomad-oasis/api/v1/entries") == "https://oasis.example.org/nomad-oasis/api/v1"
+    # CIF files first
+    def get(url, data=None, headers=None, raw=False, **kw):
+        return {"data": [{"entry_id": "a", "mainfile": "x/vasprun.xml", "results": {}},
+                         {"entry_id": "b", "mainfile": "x/SrTiO3.cif", "results": {}}]}
+    assert [h.ident for h in search.search_nomad(["Sr"], get=get)] == ["b", "a"]
 
 
 def test_mp_structure_dict():
@@ -227,3 +242,14 @@ def test_incident_wave_and_scan_mask_keys(tmp_path):
         f.write("mode: STEM\nwavename: w.img\nmaskname: m.txt\n")
     r = read_qsc(fn)
     assert r.incidentWave == "w.img" and r.scanMask == "m.txt"
+
+
+def test_model_properties_helpers():
+    from qstem.gui.modelprops import fill_nearest, malis_imfp
+    a = np.zeros((5, 5))
+    a[2, 2] = 7.0
+    m = a > 0
+    f = fill_nearest(a, m)
+    assert np.allclose(f, 7.0)
+    lam = malis_imfp(np.array([14.0]), 200.0, 10.0)[0]    # silicon-like, 200 kV, 10 mrad: about 100-150 nm
+    assert 80 < lam < 200

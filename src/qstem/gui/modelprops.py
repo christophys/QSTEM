@@ -26,7 +26,35 @@ V0_CHARGED = [0, 0, -3.0987, -1.4783, 0, 0, 0, -1.0576, -0.8142, 0, -3.6102, -2.
               -3.0601, -3.0212, -2.9177, -2.8512, -2.7873, -2.7258, -2.6664, -2.6090, -2.6405] + [0] * 21
 
 VIEWS = ["Model", "Charge distribution", "Avg. Z number", "Avg. Z^ 2", "Avg. (Z*DW)^ 2", "Mean potential (neutral atoms)",
-         "Mean potential (charged atoms)", "Displacement map", "Avg. Z (weighted, Z^1.3)"]
+         "Mean potential (charged atoms)", "Displacement map", "Avg. Z (weighted, Z^1.3)",
+         "Inelastic mean free path (Malis)", "Occupancy"]
+
+
+def fill_nearest(arr: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Values of the bins outside ``mask`` from their nearest bins inside it (griddata 'nearest' of the MATLAB
+    code): grows the known region one bin per step, averaging the known neighbours."""
+    out, known = arr.astype(float).copy(), mask.copy()
+    if not known.any():
+        return out
+    for _ in range(max(arr.shape)):
+        if known.all():
+            break
+        s, n = np.zeros_like(out), np.zeros_like(out)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            s += np.roll(np.where(known, out, 0), (dx, dy), (0, 1))
+            n += np.roll(known.astype(float), (dx, dy), (0, 1))
+        new = (~known) & (n > 0)
+        out[new] = s[new] / n[new]
+        known |= new
+    return out
+
+
+def malis_imfp(zeff: np.ndarray, e0_kev: float, beta_mrad: float) -> np.ndarray:
+    """Inelastic mean free path in nm (Malis et al. 1988): lambda = 106 F E0 / (Em ln(2 beta E0 / Em)) with
+    Em = 7.6 Zeff^0.36 eV and F = (1 + E0/1022) / (1 + E0/511)^2 (E0 in keV, beta in mrad)."""
+    F = (1 + e0_kev / 1022) / (1 + e0_kev / 512) ** 2
+    em = 7.6 * np.maximum(zeff, 1e-3) ** 0.36
+    return 106 * F * e0_kev / (em * np.log(np.maximum(2 * beta_mrad * e0_kev / em, 1.0001)))
 
 
 class ModelProperties(FigPopup):
@@ -89,7 +117,7 @@ class ModelProperties(FigPopup):
             self.model_plot.widget.layout.yaxis.scaleanchor = "x"
             return
         if mode == 8:
-            DisplacementParams(self.desktop, self.a)
+            DisplacementParams(self.desktop, self.a, self.app)
             return
         ix = np.clip(np.round(xy[:, 1] / dy).astype(int), 0, nb - 1)
         iy = np.clip(np.round(xy[:, 0] / dx).astype(int), 0, nb - 1)
@@ -102,12 +130,34 @@ class ModelProperties(FigPopup):
             np.add.at(arr, (ix[ok], iy[ok]), w[mode][ok])
             if mode in (6, 7):
                 arr *= 0.479 / Mm[2, 2]
-        elif mode == 9:
+        elif mode in (9, 10):
+            # average Z of each bin (simple, or weighted with Z^0.3 as for the inelastic cross section); empty bins
+            # get the value of their nearest filled bins, the edge the mean Z (as in DisplayModelProperties.m)
             simple = bool(f.get("checkbox_SimpleAverage", "Value"))
             num, cnt = np.zeros((nb, nb)), np.zeros((nb, nb))
             np.add.at(num, (ix[ok], iy[ok]), (Z * occ if simple else Z ** 1.3 * occ)[ok])
             np.add.at(cnt, (ix[ok], iy[ok]), (occ if simple else Z ** 0.3 * occ)[ok])
             arr = np.where(cnt > 0, num / np.where(cnt > 0, cnt, 1), 0)
+            filled = cnt > 0
+            zmean = float(arr[filled].mean()) if filled.any() else 0.0
+            arr[:2, :] = arr[-2:, :] = arr[:, :2] = arr[:, -2:] = 0
+            filled[:2, :] = filled[-2:, :] = filled[:, :2] = filled[:, -2:] = False
+            arr[0, :] = arr[-1, :] = arr[:, 0] = arr[:, -1] = zmean
+            filled[0, :] = filled[-1, :] = filled[:, 0] = filled[:, -1] = True
+            arr = fill_nearest(arr, filled)
+            if mode == 10:
+                e0, beta = f.num("edit_HighVoltage", 200), f.num("edit_beta", 0.65)
+                imfp = malis_imfp(arr, e0, beta)
+                x, y = dx * np.arange(nb), dy * np.arange(nb)
+                self.model_plot.show(imfp, 0.1 * x, 0.1 * y,
+                                     f"Inelastic mean free path in nm ({e0:g} kV, beta = {beta:g} mrad)",
+                                     cmap="Viridis", xlabel="x in nm", ylabel="y in nm", reverse_y=False)
+                edge = min(100, nb // 4)
+                self.line_plot.line([0.1 * x], [imfp[edge:nb - edge, :].mean(0)], xlabel="x in nm")
+                self.qArray2D, self.dx, self.dy, self.thickness = imfp, dx, dy, thickness
+                return
+        elif mode == 11:
+            np.add.at(arr, (ix[ok], iy[ok]), occ[ok])
         kx, ky = np.meshgrid(np.arange(-nb // 2, nb // 2) / Mm[0, 0], np.arange(-nb // 2, nb // 2) / Mm[1, 1])
         k2 = np.fft.fftshift(kx ** 2 + ky ** 2)
         arr = np.real(np.fft.ifft2(np.fft.fft2(arr) * np.exp(-psf * k2)))
@@ -115,7 +165,8 @@ class ModelProperties(FigPopup):
         arr *= scale
         x = dx * np.arange(nb)
         y = dy * np.arange(nb)
-        title = {2: f"Average number of electrons per {unit_area:g} nm^2", 3: f"Average Z number per {unit_area:g} nm^2"}
+        title = {2: f"Average number of electrons per {unit_area:g} nm^2 (total charge: {float((q * occ)[ok].sum()):g})",
+                 3: f"Average Z number per {unit_area:g} nm^2"}
         self.model_plot.show(arr, 0.1 * x, 0.1 * y, title.get(mode, VIEWS[mode - 1]), cmap="Viridis",
                              xlabel="x in nm", ylabel="y in nm", reverse_y=False)
         edge = min(100, nb // 4)
@@ -146,7 +197,8 @@ class DisplacementParams(FigPopup):
     element (e.g. Ti in a Sr lattice)."""
     kind = "displacement"
 
-    def __init__(self, desktop, a):
+    def __init__(self, desktop, a, app=None):
+        self.app = app
         a = a[np.lexsort((a[:, 3], a[:, 2], a[:, 1], a[:, 0]))]
         keep = np.r_[True, np.abs(np.diff(a[:, 0])) + np.abs(np.diff(a[:, 1])) + np.abs(np.diff(a[:, 2])) > 0]
         self.a = a[keep]
@@ -191,10 +243,22 @@ class DisplacementParams(FigPopup):
         PopupWindow(self.desktop, "Displacements (x5)", w, 562)
 
     def pushbutton_Export_Callback(self):
+        """The vectors as a text table (as in DisplacementParams.m): posX posY vectX vectY length angle (A, deg)."""
         r = self._compute()
         if r is None:
             return
         tgt, d = r
-        fn = os.path.join(os.getcwd(), "displacements.txt")
-        np.savetxt(fn, np.column_stack([tgt, d]), header="x y dx dy (angstrom)")
-        MessageBox(self.desktop, "Export", f"written: {fn}")
+        length = np.hypot(d[:, 0], d[:, 1])
+        angle = np.degrees(np.arctan2(d[:, 1], d[:, 0]))
+
+        def save(fn):
+            with open(fn, "w", encoding="utf-8") as fh:
+                fh.write("posX  \tposY  \tvectX \tvectY \tlength \tangle\n")
+                for row in np.column_stack([tgt, d, length, angle]):
+                    fh.write(" \t".join(f"{v:.3f}" for v in row) + "\n")
+            MessageBox(self.desktop, "Export", f"written: {fn}\n(posX posY vectX vectY length angle; lengths in A, "
+                                              "angle in deg)")
+        app = self.app
+        FileDialog(self.desktop, "Save vector data", app.work_dir if app else os.getcwd(), save=True,
+                   file_name="displacements.txt", on_ok=save, patterns=[("Text (*.txt)", (".txt",))],
+                   root=app.work_dir if app is not None and app.restrict else None)

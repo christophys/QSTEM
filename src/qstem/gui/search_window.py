@@ -13,7 +13,8 @@ from .. import search
 from ..structure import ELEMENTS
 from .windows import PopupWindow
 
-SOURCES = ["COD (Crystallography Open Database)", "Materials Project", "NOMAD: structures", "NOMAD: CIF files in my uploads"]
+SOURCES = ["COD (Crystallography Open Database)", "Materials Project", "NOMAD (central): CIF files and structures",
+           "NOMAD: CIF files in my uploads"]
 
 
 class SearchWindow(PopupWindow):
@@ -34,11 +35,16 @@ class SearchWindow(PopupWindow):
         self.sg = W.Text(value="", placeholder="e.g. P m -3 m", description="Space group:",
                          layout=W.Layout(width="300px"))
         self.mp_key = W.Password(value=search.mp_key(), description="MP API key:", layout=W.Layout(width="420px"))
-        self.nomad_url = W.Text(value=nomad.get("api") or os.environ.get("QSTEM_NOMAD_API", search.NOMAD_URL),
-                                description="NOMAD API:", layout=W.Layout(width="420px"))
-        self.nomad_token = W.Password(value=nomad.get("token", ""), description="Token:",
-                                      layout=W.Layout(width="420px"),
+        # CIF search: the central NOMAD (more CIF files); the own uploads: the NOMAD this GUI runs in
+        self.nomad_url = W.Text(value=search.nomad_search_api(), description="NOMAD API:",
+                                layout=W.Layout(width="420px"),
+                                tooltip="central NOMAD (staging) by default; also the GUI address can be entered")
+        self.nomad_token = W.Password(value="", description="Token:", layout=W.Layout(width="420px"),
                                       placeholder="not needed for public data")
+        self.own_url = W.Text(value=nomad.get("api") or os.environ.get("QSTEM_NOMAD_API", search.NOMAD_URL),
+                              description="NOMAD API:", layout=W.Layout(width="420px"))
+        self.own_token = W.Password(value=nomad.get("token", ""), description="Token:", layout=W.Layout(width="420px"),
+                                    placeholder="access token of this NOMAD")
         self.go = W.Button(description="Search", button_style="", layout=W.Layout(width="100px"))
         self.results = W.Select(options=[], rows=14, layout=W.Layout(width="760px"))
         self.info = W.HTML("")
@@ -57,9 +63,10 @@ class SearchWindow(PopupWindow):
             "mp": W.VBox([self.mp_key, W.HTML("<small>Free API key: <a href='https://next-gen.materialsproject.org/"
                                               "api' target='_blank'>next-gen.materialsproject.org/api</a></small>")]),
             "nomad": W.VBox([self.nomad_url, self.nomad_token]),
+            "own": W.VBox([self.own_url, self.own_token]),
         }
         body = W.VBox([self.source, W.HBox([self.elements, self.exact]), self.rows["cod"], self.rows["mp"],
-                       self.rows["nomad"], W.HBox([self.go, self.info]), self.results, self.preview,
+                       self.rows["nomad"], self.rows["own"], W.HBox([self.go, self.info]), self.results, self.preview,
                        W.HBox([self.load, self.save, self.link])])
         body.add_class("qdlg")
         super().__init__(desktop, "Search crystal structures (CIF)", body)
@@ -69,7 +76,8 @@ class SearchWindow(PopupWindow):
         s = SOURCES.index(self.source.value)
         self.rows["cod"].layout.display = "" if s == 0 else "none"
         self.rows["mp"].layout.display = "" if s == 1 else "none"
-        self.rows["nomad"].layout.display = "" if s >= 2 else "none"
+        self.rows["nomad"].layout.display = "" if s == 2 else "none"
+        self.rows["own"].layout.display = "" if s == 3 else "none"
         self.elements.disabled = s == 3
         self.exact.disabled = s == 3
 
@@ -90,7 +98,7 @@ class SearchWindow(PopupWindow):
                     hits = search.search_nomad(els, self.exact.value, self.nomad_url.value.strip(),
                                                self.nomad_token.value.strip())
                 else:
-                    hits = search.search_nomad_uploads(self.nomad_url.value.strip(), self.nomad_token.value.strip(),
+                    hits = search.search_nomad_uploads(self.own_url.value.strip(), self.own_token.value.strip(),
                                                        self.elements.value.strip())
                 self.hits = hits
                 self.results.options = [(h.label(), i) for i, h in enumerate(hits)]

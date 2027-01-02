@@ -27,6 +27,32 @@ from .structure import ELEMENTS, Structure, element_of, parse_cif
 COD_URL = "https://www.crystallography.net/cod"
 MP_URL = "https://api.materialsproject.org"
 NOMAD_URL = "https://nomad-lab.eu/prod/v1/api/v1"
+# CIF files are searched on the central NOMAD (staging: more CIF files than a local Oasis); QSTEM_NOMAD_SEARCH_API
+# can name another installation
+NOMAD_CENTRAL = "https://nomad-lab.eu/prod/v1/staging/api/v1"
+
+
+def nomad_search_api() -> str:
+    return normalize_nomad_api(os.environ.get("QSTEM_NOMAD_SEARCH_API", "") or NOMAD_CENTRAL)
+
+
+def normalize_nomad_api(url: str) -> str:
+    """The API address of a NOMAD installation from what a user may type: the API itself, the GUI address or the
+    short 'https://nomad-lab.eu/staging/'."""
+    u = (url or "").strip().rstrip("/")
+    if not u:
+        return NOMAD_CENTRAL
+    if "/api/v1" in u:
+        return u[:u.index("/api/v1") + len("/api/v1")]
+    short = {"https://nomad-lab.eu/staging": NOMAD_CENTRAL, "https://nomad-lab.eu": NOMAD_URL,
+             "https://nomad-lab.eu/prod/v1": NOMAD_URL, "https://nomad-lab.eu/prod/v1/staging": NOMAD_CENTRAL}
+    if u in short:
+        return short[u]
+    for tail in ("/gui/search/entries", "/gui/search", "/gui"):
+        if u.endswith(tail):
+            u = u[:-len(tail)]
+            break
+    return u + "/api/v1"
 USER_AGENT = "qstem (https://github.com/christophys/QSTEM)"
 
 
@@ -204,9 +230,10 @@ def _nomad_headers(token: str = ""):
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
-def search_nomad(elements: List[str], exact: bool = True, base: str = NOMAD_URL, token: str = "",
-                 limit: int = 50, get: Callable = http) -> List[Hit]:
-    """NOMAD entries with these elements that contain a structure (e.g. parsed CIF files or calculations)."""
+def search_nomad(elements: List[str], exact: bool = True, base: str = NOMAD_CENTRAL, token: str = "",
+                 limit: int = 100, get: Callable = http) -> List[Hit]:
+    """NOMAD entries with these elements that contain a structure (CIF files first, then e.g. calculations).
+    Default: the central NOMAD (staging), which holds more CIF files than a local Oasis."""
     query = {"results.material.elements": {"all": elements}} if elements else {}
     if exact and elements:
         query["results.material.n_elements"] = len(elements)
@@ -217,9 +244,13 @@ def search_nomad(elements: List[str], exact: bool = True, base: str = NOMAD_URL,
                                      "results.material.chemical_formula_hill",
                                      "results.material.symmetry.space_group_symbol",
                                      "results.method.method_name"]}}
+    base = normalize_nomad_api(base)
     r = get(base.rstrip("/") + "/entries/query", data=body, headers=_nomad_headers(token))
     hits = []
-    for d in r.get("data", []):
+    data = list(r.get("data", []))
+    # CIF files first: they keep occupancies and displacement parameters
+    data.sort(key=lambda d: 0 if str(d.get("mainfile", "")).lower().endswith(".cif") else 1)
+    for d in data:
         mat = (d.get("results") or {}).get("material") or {}
         meth = ((d.get("results") or {}).get("method") or {}).get("method_name", "")
         formula = mat.get("chemical_formula_hill") or mat.get("chemical_formula_reduced") or ""

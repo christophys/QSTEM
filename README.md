@@ -60,6 +60,25 @@ Materials Project cells).  In Jupyter: `from qstem.gui import QstemApp; QstemApp
 For the Materials Project search, get an API key at <https://materialsproject.org/api> and enter it in the search
 window or set `MP_API_KEY`.
 
+**Chatbot** (menu bar): set up a simulation in a conversation.  Type what you want, several things at once
+(*SrTiO3 [110], 20 nm thick, STEM at 300 kV, 25 mrad, HAADF and ABF, 30 TDS runs*), or click the prepared
+choices of each step; the chatbot fills in the fields of the main window.  Rules do most of it without a language
+model: the structure is searched in COD and the central NOMAD (same stoichiometry first), the box is cut from the
+crystal tilted to the zone axis, probe sampling is made fine enough for the detectors, the scan window is set.
+Series of simulations (*tilt series from -60 to 60 in steps of 2*, *defocus series -20:4:20*, thickness,
+voltage, convergence; *tomographic tilt series of diffraction patterns*) become a Python script from a template,
+with the results kept in the working folder or uploaded to NOMAD (`NOMAD_URL`, `NOMAD_TOKEN`; set by the NOMAD
+dashboard).  A language model is used only for questions, unusual wording and more complex scripts: by default the
+HU LLM (as in EMingest; HU network or VPN), or any OpenAI-compatible model with its API key (entered in the chat
+settings, kept in memory only; or `QSTEM_LLM_URL`, `QSTEM_LLM_KEY`, `QSTEM_LLM_MODEL`).
+
+**Search Structures** searches the central NOMAD (`https://nomad-lab.eu/prod/v1/staging/api/v1`, more CIF files
+than a local Oasis; `QSTEM_NOMAD_SEARCH_API` changes it), the COD, the Materials Project and the CIF files of your
+own NOMAD uploads.  **Model Properties** (port of the MATLAB dialog): projected charge (with the total charge), Z,
+Z², (Z·DW)², mean inner potential of neutral and charged atoms, occupancy, average Z and the inelastic mean free
+path (Malis formula, with energy and collection angle), maps saved as `.nxs`/`.img`; displacement maps of one
+element relative to its neighbours of another, exported as a table.
+
 *Start Simulation* saves the configuration and opens a pop-up with two ways to run it:
 
 * **a) on this computer**: *Run in a terminal window* opens a terminal (Windows: `cmd`, macOS: Terminal, Linux:

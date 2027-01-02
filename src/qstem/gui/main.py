@@ -90,6 +90,7 @@ class QstemApp:
             return b
         items = [
             item("Load Model…", lambda: self.pushbuttonLoadModel_Callback(), "atomic model: .cfg, .cif or .xyz"),
+            item("Chatbot", self.open_chat, "set up a simulation in a conversation (with prepared choices)"),
             item("Search Structures…", self.open_search, "search CIF structures in NOMAD, COD, Materials Project"),
             item("Load Config…", lambda: self.pushbutton_LoadConfigFile_Callback()),
             item("Save Config…", self.pushbutton_SaveConfigFile_Callback),
@@ -1066,6 +1067,10 @@ class QstemApp:
             (self.cfg.configPath or self.work_dir)
         FileDialog(self.desktop, "Select target folder for simulation results", start, folder_only=True,
                    on_ok=chosen, root=self.work_dir if self.restrict else None)
+
+    def open_chat(self):
+        from .chat_window import ChatWindow
+        return ChatWindow(self)
 
     def open_search(self):
         from .search_window import SearchWindow
