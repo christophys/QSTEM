@@ -8,7 +8,7 @@
   A page asks for the working folder (default `Documents\QSTEM`); the examples (`examples/`) and the examples of
   an earlier QSTEM 2 installation are copied into it without replacing existing files.  Uninstalling keeps the
   working folder.
-* **QSTEM-macOS.pkg**: macOS installer (`macos/`), one file for Apple Silicon and Intel Macs (macOS 15+).  QSTEM.app in *Applications*, `/usr/local/bin/stem3`, the working folder `~/Documents/QSTEM` with
+* **QSTEM-macOS.pkg**: macOS installer (`macos/`), one file for Apple Silicon and Intel Macs (macOS 14+).  QSTEM.app in *Applications*, `/usr/local/bin/stem3`, the working folder `~/Documents/QSTEM` with
   the examples, optionally (*Customize*) an icon on the desktop.
 
 Both contain stem3 (HDF5, OpenCL, OpenMP), a private Python (python-build-standalone) with QSTEM, the user

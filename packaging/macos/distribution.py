@@ -2,7 +2,7 @@
 import sys
 
 version, has_arm, has_x86 = sys.argv[1], sys.argv[2] == "true", sys.argv[3] == "true"
-MIN = {"arm64": "15.0", "x86_64": "15.0"}    # the macOS versions of the build machines (Homebrew libraries)
+MIN = {"arm64": "14.0", "x86_64": "14.0"}    # MACOSX_DEPLOYMENT_TARGET of the build (installer.yml)
 refs, choices, lines = [], [], []
 for arch, has in (("arm64", has_arm), ("x86_64", has_x86)):
     if not has:

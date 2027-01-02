@@ -37,7 +37,7 @@ Install
 ### Installers (Windows, macOS)
 
 * **Windows 10/11 (64 bit):** [QSTEM-Setup-Windows.exe](https://github.com/christophys/QSTEM/releases/latest/download/QSTEM-Setup-Windows.exe)
-* **macOS 15 or newer (Apple Silicon and Intel):** [QSTEM-macOS.pkg](https://github.com/christophys/QSTEM/releases/latest/download/QSTEM-macOS.pkg)
+* **macOS 14 or newer (Apple Silicon and Intel):** [QSTEM-macOS.pkg](https://github.com/christophys/QSTEM/releases/latest/download/QSTEM-macOS.pkg)
 
 Download and double-click.  The installers put QSTEM (GUI, stem3 with GPU support, the manual) into the program
 folder, add QSTEM to the start menu (Launchpad) and optionally to the desktop, put stem3 on the `PATH` and create

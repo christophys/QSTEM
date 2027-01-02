@@ -25,7 +25,7 @@ cp "$ROOT/packaging/icons/qstem.png" "$R/qstem.png"
 
 # stem3 with its libraries (HDF5, libomp) inside the app
 cp "$STEM3" "$R/bin/stem3"
-dylibbundler -od -b -x "$R/bin/stem3" -d "$R/libs" -p @executable_path/../libs/ >/dev/null
+python3 "$ROOT/packaging/macos/bundle_dylibs.py" "$R/bin/stem3" "$R/libs"
 
 # Python with QSTEM
 python3 "$ROOT/packaging/bundle_python.py" "$R"
