@@ -7,14 +7,15 @@ refs, choices, lines = [], [], []
 for arch, has in (("arm64", has_arm), ("x86_64", has_x86)):
     if not has:
         continue
-    sel = "isArm()" if arch == "arm64" else "!isArm()"
+    # without an Apple Silicon build the Intel build is installed on every Mac (Apple Silicon: through Rosetta 2)
+    sel = "isArm()" if arch == "arm64" else ("!isArm()" if has_arm else "true")
     lines.append(f'    <line choice="app_{arch}"/>')
     choices.append(f'''  <choice id="app_{arch}" title="QSTEM" visible="false" selected="{sel}" enabled="false"
           description="QSTEM in the Applications folder, stem3 on the PATH and the working folder Documents/QSTEM.">
     <pkg-ref id="de.hu-berlin.physik.qstem.{arch}"/>
   </choice>''')
     refs.append(f'  <pkg-ref id="de.hu-berlin.physik.qstem.{arch}" version="{version}">qstem-app-{arch}.pkg</pkg-ref>')
-archs = ",".join(a for a, h in (("arm64", has_arm), ("x86_64", has_x86)) if h)
+archs = "arm64,x86_64" if has_x86 else "arm64"
 print(f'''<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>QSTEM {version}</title>
@@ -29,7 +30,7 @@ print(f'''<?xml version="1.0" encoding="utf-8"?>
 function isArm() {{ return system.sysctl('hw.optional.arm64') == 1; }}
 function check() {{
   var arm = isArm(), v = system.version.ProductVersion;
-  if (arm && !{str(has_arm).lower()} || !arm && !{str(has_x86).lower()}) {{
+  if (arm && !{str(has_arm or has_x86).lower()} || !arm && !{str(has_x86).lower()}) {{
     my.result.type = 'Fatal'; my.result.title = 'Not available';
     my.result.message = 'This QSTEM installer does not contain a version for this type of Mac.'; return false;
   }}

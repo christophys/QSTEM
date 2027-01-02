@@ -103,6 +103,7 @@ jobs:
           - runner: macos-15           # Apple Silicon
           - runner: macos-15-intel     # Intel
     runs-on: ${{ matrix.runner }}
+    continue-on-error: true            # Apple Silicon runners are sometimes not available: Intel build + Rosetta
     defaults:
       run:
         shell: bash -el {0}
@@ -138,7 +139,7 @@ jobs:
   macos-installer:
     needs: macos
     if: ${{ !cancelled() }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
