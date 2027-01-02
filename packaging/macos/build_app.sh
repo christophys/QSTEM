@@ -25,10 +25,10 @@ cp "$ROOT/packaging/icons/qstem.png" "$R/qstem.png"
 
 # stem3 with its libraries (HDF5, libomp) inside the app
 cp "$STEM3" "$R/bin/stem3"
-python3 "$ROOT/packaging/macos/bundle_dylibs.py" "$R/bin/stem3" "$R/libs"
+"${PYTHON:-python3}" "$ROOT/packaging/macos/bundle_dylibs.py" "$R/bin/stem3" "$R/libs"
 
 # Python with QSTEM
-python3 "$ROOT/packaging/bundle_python.py" "$R"
+"${PYTHON:-python3}" "$ROOT/packaging/bundle_python.py" "$R"
 PY="$(ls "$R"/python/bin/python3.* | grep -E 'python3\.[0-9]+$' | head -1)"
 cp "$PY" "$C/MacOS/qstem-python"
 # the copy must find libpython (if it is linked dynamically) from Contents/MacOS

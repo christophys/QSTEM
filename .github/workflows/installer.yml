@@ -113,7 +113,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 -m pip install uv numpy h5py
+      - run: $pythonLocation/bin/python3 -m pip install uv numpy h5py
       # HDF5 and OpenMP from conda-forge: built for old macOS versions, for Intel and Apple Silicon
       - uses: mamba-org/setup-micromamba@v2
         with:
@@ -121,7 +121,7 @@ jobs:
           create-args: hdf5 llvm-openmp cmake
           init-shell: bash
       - name: Version
-        run: echo "QSTEM_VERSION=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
+        run: echo "QSTEM_VERSION=$($pythonLocation/bin/python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
       - name: stem3 (HDF5, OpenCL, OpenMP)
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DQSTEM_FFT=POCKETFFT -DCMAKE_PREFIX_PATH=$CONDA_PREFIX \
@@ -129,7 +129,7 @@ jobs:
           cmake --build build --parallel
           otool -L build/bin/stem3
       - name: QSTEM.app and component package
-        run: bash packaging/macos/build_app.sh "$QSTEM_VERSION" build/bin/stem3 14.0
+        run: PYTHON=$pythonLocation/bin/python3 PATH="$pythonLocation/bin:$PATH" bash packaging/macos/build_app.sh "$QSTEM_VERSION" build/bin/stem3 14.0
       - uses: actions/upload-artifact@v4
         with:
           name: qstem-app-${{ matrix.runner }}
