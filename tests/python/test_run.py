@@ -168,3 +168,16 @@ def test_advanced_settings_files(tmp_path):
     dlg.fig.set("edit_ScanMask", "String", '"mask.txt"')
     dlg.pushbutton_Ok_Callback()
     assert app.cfg.incidentWave == "probe.img" and app.cfg.scanMask == "mask.txt"
+
+
+def test_launcher_paths(tmp_path):
+    from qstem import launcher as L
+    qsc = tmp_path / "a.qsc"
+    qsc.write_text("mode: TEM\n")
+    assert L.resolve(str(qsc)) == (str(tmp_path), str(qsc))
+    assert L.resolve(str(tmp_path / "w")) == (str(tmp_path / "w"), None)
+    assert L.resolve(None)[0].endswith("QSTEM")
+    cmd = L.server_command(8765)
+    assert cmd[1:3] == ["-m", "solara"] and "--no-open" in cmd and "8765" in cmd
+    p = L.free_port(8765)
+    assert 1024 < p < 65536
