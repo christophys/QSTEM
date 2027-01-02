@@ -38,9 +38,10 @@ OutputBaseFilename=QSTEM-Setup-Windows
 SetupIconFile=..\icons\qstem.ico
 UninstallDisplayIcon={app}\qstem.ico
 UninstallDisplayName=QSTEM {#AppVersion}
-Compression=lzma2/ultra64
+Compression=lzma2/max
 SolidCompression=yes
-LZMANumBlockThreads=4
+; the compressor in its own process (the compiler itself is a 32-bit program: out of memory otherwise)
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 ; all users (administrator) or only for me, asked at the start
 PrivilegesRequired=admin

@@ -34,6 +34,19 @@ The original MATLAB GUI is kept in [legacy/](legacy/) for reference.
 Install
 -------
 
+### Installers (Windows, macOS)
+
+* **Windows 10/11 (64 bit):** [QSTEM-Setup-Windows.exe](https://github.com/christophys/QSTEM/releases/latest/download/QSTEM-Setup-Windows.exe)
+* **macOS 15 or newer (Apple Silicon and Intel):** [QSTEM-macOS.pkg](https://github.com/christophys/QSTEM/releases/latest/download/QSTEM-macOS.pkg)
+
+Download and double-click.  The installers put QSTEM (GUI, stem3 with GPU support, the manual) into the program
+folder, add QSTEM to the start menu (Launchpad) and optionally to the desktop, put stem3 on the `PATH` and create
+the working folder `Documents/QSTEM` with the examples (and, on Windows, the examples of an earlier QSTEM 2
+installation).  The QSTEM icon opens the GUI in the web browser; a small QSTEM window shows the address and stops
+QSTEM when it is closed.  The installers are not signed yet: Windows asks to confirm (*More info* → *Run
+anyway*), macOS to allow the package (*System Settings* → *Privacy & Security* → *Open Anyway*).  How they are
+built: [packaging/](packaging/).
+
 ### GUI and Python tools
 
 ```bash
