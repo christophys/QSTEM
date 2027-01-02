@@ -1,0 +1,6 @@
+#!/bin/bash
+# optional component "Desktop icon": an alias of QSTEM.app on the desktop of the user who installs
+U="$(stat -f%Su /dev/console)"
+[ -n "$U" ] && [ "$U" != "root" ] || exit 0
+sudo -u "$U" osascript -e 'tell application "Finder" to make alias file to POSIX file "/Applications/QSTEM.app" at desktop' >/dev/null 2>&1 || true
+exit 0

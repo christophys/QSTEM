@@ -1,0 +1,175 @@
+name: installer
+
+# Installers for Windows (Inno Setup) and macOS (.pkg, Apple Silicon and Intel in one file).
+# A tag v* makes a GitHub release with the files
+#   https://github.com/<owner>/QSTEM/releases/latest/download/QSTEM-Setup-Windows.exe
+#   https://github.com/<owner>/QSTEM/releases/latest/download/QSTEM-macOS.pkg
+# Optional code signing: see packaging/README.md.
+
+on:
+  push:
+    tags: ["v*"]
+    paths: ["packaging/**", ".github/workflows/installer.yml", "src/qstem/launcher.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv numpy h5py
+      - name: Version
+        shell: bash
+        run: echo "QSTEM_VERSION=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
+      - name: stem3 (HDF5, OpenCL, OpenMP)
+        shell: bash
+        run: |
+          C:/vcpkg/vcpkg install hdf5:x64-windows opencl:x64-windows
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DQSTEM_FFT=POCKETFFT -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+          cmake --build build --config Release --parallel
+          build/bin/Release/stem3.exe --help | head -5
+      - name: Bundle
+        shell: pwsh
+        run: |
+          $b = "dist\bundle"
+          New-Item -ItemType Directory -Force "$b\bin", "$b\docs", "$b\examples" | Out-Null
+          Copy-Item build\bin\Release\*.exe, build\bin\Release\*.dll "$b\bin\"
+          # Visual C++ runtime and OpenMP (vcomp140.dll) next to stem3.exe
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64" -Directory | Sort-Object FullName | Select-Object -Last 1
+          Get-ChildItem $redist.FullName -Directory | Where-Object { $_.Name -match 'CRT$|OpenMP$' } |
+            ForEach-Object { Copy-Item "$($_.FullName)\*.dll" "$b\bin\" }
+          Get-ChildItem "$b\bin"
+          python packaging\bundle_python.py $b
+          Copy-Item packaging\icons\qstem.ico, packaging\icons\qstem.png $b
+          Copy-Item docs\QSTEM_User_Manual.pdf "$b\docs\"
+          Copy-Item examples\* "$b\examples\" -Recurse
+          & "$b\python\python.exe" -c "import qstem.launcher, tkinter; print('launcher OK')"
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=$env:QSTEM_VERSION /DBundle=..\..\dist\bundle packaging\windows\qstem.iss
+          Get-Item dist\QSTEM-Setup-Windows.exe
+      - name: Test the installer
+        shell: pwsh
+        run: |
+          Start-Process dist\QSTEM-Setup-Windows.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=addpath,assocqsc,desktopicon','/DIR=C:\QSTEMtest','/LOG=install.log'
+          Get-Content install.log -Tail 15
+          $work = [Environment]::GetFolderPath('MyDocuments') + '\QSTEM'
+          if (-not (Test-Path "$work\examples\README.md")) { throw "working folder without examples: $work" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\QSTEM\QSTEM.lnk")) { throw "no start menu entry" }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ($userPath -notlike '*C:\QSTEMtest\bin*') { throw "stem3 not on the PATH" }
+          Copy-Item tests\data\SrTiO3.cfg $work\
+          Set-Location $work
+          Copy-Item $env:GITHUB_WORKSPACE\packaging\test\tem.qsc $work\t.qsc
+          & C:\QSTEMtest\bin\stem3.exe t.qsc | Select-Object -Last 5
+          Get-ChildItem -Recurse -Filter *.nxs | Select-Object -First 5
+          if (-not (Get-ChildItem -Recurse -Filter wave*.nxs)) { throw "stem3 wrote no .nxs file (HDF5)" }
+          # the launcher starts the web app
+          $p = Start-Process C:\QSTEMtest\python\python.exe -ArgumentList '-m','qstem.launcher',"$work",'--no-window','--port','8799' -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; try { if ((Invoke-WebRequest http://localhost:8799/ -UseBasicParsing).StatusCode -eq 200) { $ok = $true; break } } catch {} }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { throw "the QSTEM web app did not start" }
+          Start-Process C:\QSTEMtest\unins000.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES'
+          if (Test-Path C:\QSTEMtest\python) { throw "uninstall left the program files" }
+          if (-not (Test-Path "$work\examples\README.md")) { throw "uninstall removed the working folder" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSTEM-Setup-Windows
+          path: dist/QSTEM-Setup-Windows.exe
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14           # Apple Silicon
+            minos: "14.0"
+          - runner: macos-15-intel     # Intel
+            minos: "15.0"
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv numpy h5py
+      - name: Version
+        run: echo "QSTEM_VERSION=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
+      - name: stem3 (HDF5, OpenCL, OpenMP)
+        run: |
+          brew install libomp hdf5 dylibbundler
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DQSTEM_FFT=POCKETFFT -DOpenMP_ROOT=$(brew --prefix libomp) -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ matrix.minos }}
+          cmake --build build --parallel
+      - name: QSTEM.app and component package
+        run: bash packaging/macos/build_app.sh "$QSTEM_VERSION" build/bin/stem3 "${{ matrix.minos }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qstem-app-${{ matrix.runner }}
+          path: dist/macos/qstem-app-*.pkg
+
+  macos-installer:
+    needs: macos
+    if: ${{ !cancelled() }}
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qstem-app-*
+          path: components
+          merge-multiple: true
+      - name: Version
+        run: echo "QSTEM_VERSION=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" >> $GITHUB_ENV
+      - name: QSTEM-macOS.pkg
+        run: |
+          ls -la components
+          bash packaging/macos/make_product.sh "$QSTEM_VERSION" components
+      - name: Test the installer
+        run: |
+          sudo installer -pkg dist/QSTEM-macOS.pkg -target /
+          ls /Applications/QSTEM.app/Contents/Resources
+          /usr/local/bin/stem3 --help | head -3
+          ls ~/Documents/QSTEM/examples
+          cp tests/data/SrTiO3.cfg ~/Documents/QSTEM/ && cd ~/Documents/QSTEM
+          A=/Applications/QSTEM.app/Contents
+          cp "$GITHUB_WORKSPACE/packaging/test/tem.qsc" t.qsc
+          stem3 t.qsc | tail -3
+          find . -name "wave*.nxs" | head -3 | grep nxs
+          $A/MacOS/QSTEM ~/Documents/QSTEM --no-window --port 8799 & P=$!
+          for i in $(seq 1 60); do sleep 2; curl -sf http://localhost:8799/ >/dev/null && break; done
+          curl -sf -o /dev/null http://localhost:8799/ && echo "web app OK"
+          kill $P
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSTEM-macOS
+          path: dist/QSTEM-macOS.pkg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos-installer]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: QSTEM-*
+          path: dist
+          merge-multiple: true
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/QSTEM-Setup-Windows.exe dist/QSTEM-macOS.pkg \
+            --repo "$GITHUB_REPOSITORY" --title "QSTEM ${GITHUB_REF_NAME#v}" --latest \
+            --notes "Installers: QSTEM-Setup-Windows.exe (Windows 10/11, 64 bit) and QSTEM-macOS.pkg (macOS, Apple Silicon and Intel). The user manual: docs/QSTEM_User_Manual.pdf."

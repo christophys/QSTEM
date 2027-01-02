@@ -1,0 +1,20 @@
+#!/bin/bash
+# runs as root after QSTEM.app was copied to /Applications:
+#  - stem3 on the PATH (/usr/local/bin/stem3)
+#  - the working folder ~/Documents/QSTEM of the user who installs, with the examples (existing files are kept)
+APP="/Applications/QSTEM.app"
+mkdir -p /usr/local/bin
+ln -sf "$APP/Contents/Resources/bin/stem3" /usr/local/bin/stem3
+U="$(stat -f%Su /dev/console)"
+if [ -n "$U" ] && [ "$U" != "root" ]; then
+  H="$(dscl . -read "/Users/$U" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+  if [ -d "$H" ]; then
+    W="$H/Documents/QSTEM"
+    sudo -u "$U" mkdir -p "$W"
+    if [ -d "$APP/Contents/Resources/examples" ]; then
+      sudo -u "$U" mkdir -p "$W/examples"
+      sudo -u "$U" cp -Rn "$APP/Contents/Resources/examples/" "$W/examples/" 2>/dev/null || true
+    fi
+  fi
+fi
+exit 0

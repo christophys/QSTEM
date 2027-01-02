@@ -39,6 +39,7 @@ Documentation = "https://raw.githubusercontent.com/christophys/QSTEM/master/docs
 [project.scripts]
 qstem-gui = "qstem.gui.main:main"
 qstem-abtem = "qstem.cli:abtem_main"
+qstem = "qstem.launcher:main"
 
 [project.entry-points.'nomad.plugin']
 qstem_dashboard = "qstem_nomad.dashboards:qstem_dashboard"

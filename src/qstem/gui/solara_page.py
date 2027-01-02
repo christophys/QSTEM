@@ -19,8 +19,15 @@ def Layout(children=[]):  # noqa: B006
 @solara.component
 def Page():
     def build():
-        return QstemApp(os.environ.get("QSTEM_WORK") or os.getcwd(),
-                        restrict_to_work_dir=os.environ.get("QSTEM_RESTRICT", "") in ("1", "true", "yes"))
+        app = QstemApp(os.environ.get("QSTEM_WORK") or os.getcwd(),
+                       restrict_to_work_dir=os.environ.get("QSTEM_RESTRICT", "") in ("1", "true", "yes"))
+        start = os.environ.get("QSTEM_OPEN")        # desktop launcher: a .qsc file that was double-clicked
+        if start and os.path.isfile(start):
+            try:
+                app.pushbutton_LoadConfigFile_Callback(start)
+            except Exception as e:  # noqa: BLE001
+                app.say(f"could not load {start}: {e}")
+        return app
 
     app = solara.use_memo(build, [])
     solara.Title("QSTEM")
