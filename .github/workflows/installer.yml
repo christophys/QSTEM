@@ -9,6 +9,7 @@ name: installer
 on:
   push:
     tags: ["v*"]
+    branches: ["**"]
     paths: ["packaging/**", ".github/workflows/installer.yml", "src/qstem/launcher.py"]
   workflow_dispatch:
 
