@@ -2661,8 +2661,10 @@ void doSTEM() {
 						const int nb = std::min(gpuBatchSize(&muls), npix);
 						wave = waves[0];
 						probe(&muls, wave, muls.nx/2*muls.resolutionX, muls.ny/2*muls.resolutionY);
-						std::vector<fftwf_complex> probeWave((size_t)muls.nx*muls.ny);
-						memcpy(probeWave.data(), wave->wave[0], sizeof(fftwf_complex)*muls.nx*muls.ny);
+						/* std::vector of float[2] is not allowed with libc++ (macOS): a float vector */
+						std::vector<float> probeBuf((size_t)2*muls.nx*muls.ny);
+						fftwf_complex *probeWave = reinterpret_cast<fftwf_complex *>(probeBuf.data());
+						memcpy(probeWave, wave->wave[0], sizeof(fftwf_complex)*muls.nx*muls.ny);
 						std::vector<int> px(nb), py(nb), dx(nb), dy(nb);
 						std::vector<double> inten(nb);
 						std::vector<float> diff(muls.saveLevel > 0 ? (size_t)nb*muls.nx*muls.ny : 0);
@@ -2674,7 +2676,7 @@ void doSTEM() {
 								dy[b] = pixels[first+b] % muls.scanYN;
 								potentialOffsets(dx[b], dy[b], px[b], py[b]);
 							}
-							doneOnGpu = gpuRunSTEMBatch(&muls, probeWave.data(), cnt, px.data(), py.data(), dx.data(),
+							doneOnGpu = gpuRunSTEMBatch(&muls, probeWave, cnt, px.data(), py.data(), dx.data(),
 								dy.data(), inten.data(), diff.empty() ? NULL : diff.data());
 							if (!doneOnGpu) {
 								if (first > 0) { printf("GPU run failed\n"); exit(1); }
